@@ -1045,3 +1045,28 @@ fn a_settle_across_a_month_end_only_ever_adds() {
     true_up(&mut s, 1_000, 1_300, true, nov30, dec1); // an overage is still charged, to December
     assert_eq!((s.tok_today, s.tok_month), (800, 800));
 }
+
+#[test]
+fn a_settle_follows_a_long_replacement_chain_to_the_live_seat() {
+    let (mut h, id) = setup();
+    // While this call waits, the seat is replaced six times (A → s1 → … → s6).
+    h.during_egress = Some(|f: &mut Fake| {
+        let m = f.map(MAP_SEATS);
+        let mut prev: Seat = serde_json::from_slice(f.raw(MAP_SEATS, AGENT).unwrap()).unwrap();
+        for i in 1..=6u8 {
+            let did = alloc::format!("did:t3n:{:040x}", 0xb0 + i as u32);
+            let mut next = prev.clone();
+            next.agent_did = did.clone();
+            next.replaces = Some(prev.agent_did.clone());
+            next.replaced_by = None;
+            prev.replaced_by = Some(did.clone());
+            prev.status = SeatStatus::Revoked;
+            f.kv_put(&m, prev.agent_did.as_bytes(), &serde_json::to_vec(&prev).unwrap()).unwrap();
+            prev = next;
+        }
+        f.kv_put(&m, prev.agent_did.as_bytes(), &serde_json::to_vec(&prev).unwrap()).unwrap();
+    });
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let live = h.seat(&alloc::format!("did:t3n:{:040x}", 0xb6));
+    assert_eq!((live.tok_today, live.replaced_by), (120, None), "trued up on the end of the chain");
+}

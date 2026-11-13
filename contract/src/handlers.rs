@@ -433,12 +433,13 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     Ok(serde_json::to_vec(&v).unwrap_or_default())
 }
 
-/// The seat that now holds `seat`'s allowance counters, if a re-issue or re-mint replaced it
-/// (followed for at most 4 hops; each hop is one owner action or the single re-mint).
+/// The seat that now holds `seat`'s allowance counters, if a re-issue or re-mint replaced it.
+/// Followed to the end of the chain, bounded by the pool's own seat-history limit (a2a r04: a fixed
+/// 4-hop limit was shorter than the chains the state machine allows).
 fn live_replacement(h: &mut dyn Host, seat: &Seat) -> Result<Option<(String, Seat)>, String> {
     let mut next = seat.replaced_by.clone();
     let mut found = None;
-    for _ in 0..4 {
+    for _ in 0..crate::enroll::MAX_POOL_HISTORY {
         let Some(did) = next.take() else { break };
         let Some(s) = get::<Seat>(h, MAP_SEATS, &did)? else { break };
         next = s.replaced_by.clone();
