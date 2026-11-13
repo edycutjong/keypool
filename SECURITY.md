@@ -9,4 +9,4 @@ Keypool is an early testnet build. Report vulnerabilities privately through GitH
 - Seat keys pass through the API as the Bearer of each call. The server code never logs or stores them; only an in-memory hash is kept.
 - Revocation: `deleteAgent` plus a `kp-revoked` marker the contract checks on every call.
 - Credentials (T3 developer key, provider keys) live in `~/.config/`, never in the tree. CI runs gitleaks on every push.
-- Trust boundary: Keypool's own T3 tenant account administers the contract-only map and can register new contract versions, so it could read or replace the key. Contract versions and hashes are listed in `contract/` docs as they are published.
+- Trust boundary: Keypool's own T3 tenant account administers the contract-only map and can register new contract versions, so it could read or replace the key.
