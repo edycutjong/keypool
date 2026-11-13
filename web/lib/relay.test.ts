@@ -36,7 +36,7 @@ describe("config", () => {
   it("stays unconfigured (API off) until every variable is set and the session secret is long enough", () => {
     expect(resolve({} as NodeJS.ProcessEnv)).toBeNull();
     expect(missing({} as NodeJS.ProcessEnv).length).toBe(6);
-    const env = { T3_API_KEY: "k", KEYPOOL_CONTRACT_NAME: "n", KEYPOOL_CONTRACT_ID: "i", KEYPOOL_CONTRACT_VERSION: "1.0.0", KEYPOOL_PUBLIC_URL: "https://x/" } as NodeJS.ProcessEnv;
+    const env = { T3_API_KEY: "k", KEYPOOL_CONTRACT_NAME: "n", KEYPOOL_CONTRACT_ID: "i", KEYPOOL_CONTRACT_VERSION: "1.0.0", KEYPOOL_PUBLIC_URL: "https://x/" } as unknown as NodeJS.ProcessEnv;
     expect(resolve({ ...env, KEYPOOL_SESSION_SECRET: "short" })).toBeNull();
     expect(resolve({ ...env, KEYPOOL_SESSION_SECRET: "s".repeat(32) })?.cfg.publicUrl).toBe("https://x");
   });
