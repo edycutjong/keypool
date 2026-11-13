@@ -27,13 +27,14 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
   }, []);
   async function retryGrant() {
     if (!grant) return;
-    setErr(""); mark(2, "run");
+    setErr("");
+    let at = steps[2] === "done" ? 3 : 2; // resume at the step that failed
     try {
-      await grant.session.client.updateMemberDelegation(grant.grants as never);
-      mark(2, "done"); mark(3, "run");
+      if (at === 2) { mark(2, "run"); await grant.session.client.updateMemberDelegation(grant.grants as never); mark(2, "done"); at = 3; }
+      mark(3, "run");
       await api("/api/join/confirm", { pool });
       mark(3, "done");
-    } catch (e) { mark(2, "fail"); setErr(String((e as Error)?.message ?? e).slice(0, 240)); }
+    } catch (e) { mark(at, "fail"); setErr(String((e as Error)?.message ?? e).slice(0, 240)); }
   }
   const mark = (i: number, s: Step) => setSteps((p) => p.map((x, k) => (k === i ? s : x)));
 
@@ -99,7 +100,7 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
         </div>
       )}
       {err && <div className="banner bad" role="alert">{err}
-        {grant && steps[2] === "fail" && <div className="actions"><button onClick={retryGrant}>Try the last step again</button></div>}
+        {grant && (steps[2] === "fail" || steps[3] === "fail") && <div className="actions"><button onClick={retryGrant}>Try the last step again</button></div>}
         {!grant && started && lastSession.current && <div className="actions"><button onClick={() => lastSession.current && run(lastSession.current)}>Try again</button></div>}
       </div>}
     </div>

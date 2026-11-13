@@ -44,12 +44,15 @@ export default function SignIn({ onSession, hint }: { onSession: (s: Session, em
       submit(next.join(""));
       return;
     }
-    // typing over a filled cell: keep the digit just typed
-    if (d.length > 1) d = d.slice(-1);
+    // 2–5 digits pasted: spread them forward from this cell; typing over a filled cell keeps the digit just typed
+    const typedOver = d.length === 2 && cells[i] !== "";
+    const digits = typedOver ? [d.slice(-1)] : d.split("");
     const next = [...cells];
-    next[i] = d;
+    digits.forEach((x, k) => { if (i + k < 6) next[i + k] = x; });
+    if (!d) next[i] = "";
     setCells(next);
-    if (d && i < 5) refs.current[i + 1]?.focus();
+    const to = Math.min(i + Math.max(digits.length, 1), 5);
+    if (d) refs.current[to]?.focus();
     if (next.every(Boolean)) submit(next.join(""));
   }
 
