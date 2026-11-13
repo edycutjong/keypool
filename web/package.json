@@ -1,0 +1,31 @@
+{
+  "name": "@keypool/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Keypool's web app: owner and member pages, the traction dashboard, and one catch-all mount for the API router. T3 testnet.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@terminal3/t3n-sdk": "5.32.0",
+    "next": "16.2.9",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

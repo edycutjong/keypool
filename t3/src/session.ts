@@ -12,6 +12,7 @@ import {
   metamask_sign,
   resolveTrustAnchor,
   setEnvironment,
+  setNodeUrl,
 } from "@terminal3/t3n-sdk";
 
 export type T3Env = "testnet";
@@ -30,9 +31,15 @@ export interface Session {
   tenant?: TenantClient;
 }
 
-export async function openSession(auth: SessionAuth, env: T3Env = "testnet"): Promise<Session> {
+/**
+ * `opts.nodeUrl` points the session at a same-origin relay (the browser app: the T3 node's CORS list
+ * does not include our origin). The trust anchor is still verified against the SDK-pinned operator
+ * key, so a relay that tampered with the manifest would fail the handshake.
+ */
+export async function openSession(auth: SessionAuth, env: T3Env = "testnet", opts: { nodeUrl?: string } = {}): Promise<Session> {
   setEnvironment(env);
-  const [wasmComponent, trustAnchor] = await Promise.all([loadWasmComponent(), resolveTrustAnchor(env)]);
+  if (opts.nodeUrl) setNodeUrl(opts.nodeUrl);
+  const [wasmComponent, trustAnchor] = await Promise.all([loadWasmComponent(), resolveTrustAnchor(env, opts.nodeUrl ? { baseUrl: opts.nodeUrl } : undefined)]);
   const nodeUrl = getNodeUrl();
   const handlers = auth.kind === "eth" ? { EthSign: metamask_sign(eth_get_address(auth.privateKey), undefined, auth.privateKey) } : undefined;
   const client = new T3nClient({ baseUrl: nodeUrl, wasmComponent, trustAnchor, handlers });
