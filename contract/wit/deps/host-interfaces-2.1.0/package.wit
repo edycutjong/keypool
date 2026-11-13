@@ -1,0 +1,49 @@
+// Host interfaces Keypool imports. `logging` and `kv-store` are copied from visor's vendored
+// host-interfaces-2.1.0 (same author, MIT). `http` mirrors the documented call shape
+// (docs: developers/adk/get-started/walkthrough/write-contract, "search.rs"): same request/response
+// records as `http-with-placeholders`, error carried as a string. Re-vendor from the
+// testnet-v1.0.12 host package when the live spike runs; the host refuses a mismatched import.
+package host:interfaces@2.1.0;
+
+interface logging {
+  info: func(message: string) -> result<_, string>;
+  debug: func(message: string) -> result<_, string>;
+  error: func(message: string) -> result<_, string>;
+}
+
+interface kv-store {
+  get: func(map-name: string, key: list<u8>) -> result<option<list<u8>>, string>;
+  put: func(map-name: string, key: list<u8>, value: list<u8>) -> result<_, string>;
+  delete: func(map-name: string, key: list<u8>) -> result<bool, string>;
+  set-claims-digest: func(digest: list<u8>) -> result<_, string>;
+  scan: func(
+      map-name: string,
+      start: list<u8>,
+      end: list<u8>,
+      limit: u32,
+  ) -> result<list<tuple<list<u8>, list<u8>>>, string>;
+}
+
+interface http {
+  enum verb {
+    get,
+    post,
+    put,
+    patch,
+    delete
+  }
+
+  record request {
+    method: verb,
+    url: string,
+    headers: option<list<tuple<string, string>>>,
+    payload: option<list<u8>>
+  }
+
+  record response {
+    code: u16,
+    payload: list<u8>
+  }
+
+  call: func(request: request) -> result<response, string>;
+}

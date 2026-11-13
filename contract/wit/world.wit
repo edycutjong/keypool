@@ -1,0 +1,26 @@
+package keypool:contract@1.0.0;
+
+// Linked against the `tenant-http` world: base (tenant-context, logging, kv-store) + http.
+// No clock import: day/month buckets come from tenant-context.cluster-timestamp-secs.
+world keypool {
+    import host:tenant/tenant-context@1.0.0;
+    import host:interfaces/logging@2.1.0;
+    import host:interfaces/kv-store@2.1.0;
+    import host:interfaces/http@2.1.0;
+
+    export contracts;
+}
+
+interface contracts {
+    record generic-input {
+        input:        option<list<u8>>,
+        user-profile: option<list<u8>>,
+        context:      option<list<u8>>,
+    }
+
+    init:         func(req: generic-input) -> result<list<u8>, string>;
+    create-pool:  func(req: generic-input) -> result<list<u8>, string>;
+    seal-key:     func(req: generic-input) -> result<list<u8>, string>;
+    pool-status:  func(req: generic-input) -> result<list<u8>, string>;
+    chat:         func(req: generic-input) -> result<list<u8>, string>;
+}
