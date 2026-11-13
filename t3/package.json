@@ -1,0 +1,27 @@
+{
+  "name": "@keypool/t3",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Keypool's T3 layer: sessions (trust anchor + email OTP), seat grants, admin seat lifecycle, usage evidence, proxy error mapping. T3 testnet.",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@terminal3/t3n-client": "0.2.1",
+    "@terminal3/t3n-sdk": "5.32.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
