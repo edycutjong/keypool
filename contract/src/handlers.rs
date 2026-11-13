@@ -447,15 +447,20 @@ fn live_replacement(h: &mut dyn Host, seat: &Seat) -> Result<Option<(String, Sea
     Ok(found)
 }
 
-/// What a member gets back from the provider. The body is DECODED first and every string (and
-/// object key) is scrubbed after decoding, so an echo of the key in any JSON escape form
-/// (`sk-…`) cannot survive (a2a r03: scrubbing bytes and then decoding can rebuild the key).
-/// A non-2xx reply keeps only `error.message` / `type` / `code` (≤ 512 bytes each): providers
-/// echo request data in error bodies. A non-JSON body becomes a scrubbed string of ≤ 2 KB.
+/// What a member gets back from the provider.
+/// - 2xx: the body is DECODED first and every string (and object key) is scrubbed after decoding,
+///   so an echo of the key in any JSON escape form (a backslash-u escape of any character) cannot survive
+///   (a2a r03: scrubbing bytes and then decoding can rebuild the key). Nothing is truncated.
+/// - Non-2xx: no provider-written text at all (a2a r04: a truncated or partial echo of the key
+///   cannot be scrubbed by exact match). A fixed message, plus `error.type` / `error.code` only when
+///   they are short identifiers that share no 8-byte fragment with the key.
+/// - A non-JSON 2xx body becomes a scrubbed string of at most 2 KB (scrubbed before the cut).
 fn sanitize_upstream(code: u16, body: &[u8], key: &str) -> Value {
+    if !(200..300).contains(&code) {
+        return error_summary(code, serde_json::from_slice::<Value>(body).ok().as_ref(), key);
+    }
     match serde_json::from_slice::<Value>(body) {
-        Ok(v) => {
-            let mut v = if (200..300).contains(&code) { v } else { error_summary(&v) };
+        Ok(mut v) => {
             scrub_value(&mut v, key);
             v
         }
@@ -467,13 +472,14 @@ fn sanitize_upstream(code: u16, body: &[u8], key: &str) -> Value {
     }
 }
 
-fn error_summary(v: &Value) -> Value {
-    let e = v.get("error").filter(|e| e.is_object()).unwrap_or(v);
+fn error_summary(code: u16, v: Option<&Value>, key: &str) -> Value {
+    let e = v.and_then(|v| v.get("error").filter(|e| e.is_object()).or(Some(v)));
     let mut out = serde_json::Map::new();
-    for k in ["message", "type", "code"] {
-        match e.get(k) {
-            Some(Value::String(s)) => {
-                out.insert(k.into(), Value::String(crate::enroll::truncate_utf8(s.clone(), 512)));
+    out.insert("message".into(), Value::String(format!("The provider refused the request (HTTP {code}).")));
+    for k in ["type", "code"] {
+        match e.and_then(|e| e.get(k)) {
+            Some(Value::String(s)) if is_safe_identifier(s, key) => {
+                out.insert(k.into(), Value::String(s.clone()));
             }
             Some(n @ Value::Number(_)) => {
                 out.insert(k.into(), n.clone());
@@ -482,6 +488,13 @@ fn error_summary(v: &Value) -> Value {
         }
     }
     json!({ "error": Value::Object(out) })
+}
+
+/// A provider error identifier such as `invalid_api_key` or `context_length_exceeded`: ≤ 64 bytes
+/// of `[A-Za-z0-9_.-]`, and no 8-byte window of the key inside it.
+fn is_safe_identifier(s: &str, key: &str) -> bool {
+    let shape = !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+    shape && !(key.len() >= 8 && key.as_bytes().windows(8).any(|w| s.as_bytes().windows(8).any(|x| x == w)))
 }
 
 /// Replace the key in every decoded string and object key of a JSON value.

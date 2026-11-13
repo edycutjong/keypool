@@ -329,7 +329,7 @@ fn provider_rejection_marks_pool_and_scrubs_key() {
     let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
     assert_eq!(r["upstream_status"], 401);
     assert!(!r.to_string().contains(KEY));
-    assert!(r.to_string().contains("[sealed]"));
+    assert_eq!(r["body"]["error"]["message"], "The provider refused the request (HTTP 401).");
     assert_eq!(h.pool(&id).upstream_state, UpstreamState::Rejected);
     let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
     assert_eq!(r["code"], "keypool_upstream_rejected");
@@ -885,31 +885,63 @@ fn reissue_reserves_the_global_seat_and_lists_the_old_agent_for_the_next_join() 
 
 // ---- a2a r03 (arch lens) ----------------------------------------------------------------------
 
+/// The JSON escape of the key's first byte, built at run time (a backslash, `u`, 4 hex digits), so
+/// the test body really holds the escaped form and not the key itself.
+fn escaped_first_char() -> String {
+    alloc::format!("{}u{:04x}", char::from(92u8), KEY.as_bytes()[0])
+}
+
 #[test]
 fn key_echoed_in_a_json_escape_is_scrubbed_after_decoding() {
     let (mut h, id) = setup();
-    // `s` is "s": the bytes hold neither the key nor its serde-escaped form, the decoded string does.
-    let tail = &KEY[1..];
-    h.reply = Egress::Response { code: 401, body: alloc::format!(r#"{{"error":{{"message":"bad key s{tail}","param":"{KEY}","type":"invalid_request_error","code":"invalid_api_key"}}}}"#).into_bytes() };
+    let (esc, tail) = (escaped_first_char(), &KEY[1..]);
+    let body = alloc::format!(r#"{{"choices":[{{"message":{{"role":"assistant","content":"x {esc}{tail} y"}}}}],"usage":{{"total_tokens":10}}}}"#);
+    assert!(!body.contains(KEY) && body.contains(&esc), "the raw bytes hold only the escaped form");
+    h.reply = Egress::Response { code: 200, body: body.into_bytes() };
     let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
     assert!(!r.to_string().contains(KEY), "{r}");
-    let e = &r["body"]["error"];
-    assert_eq!(e["message"], "bad key [sealed]");
-    assert_eq!((e["type"].as_str(), e["code"].as_str()), (Some("invalid_request_error"), Some("invalid_api_key")));
-    assert!(e.get("param").is_none(), "non-2xx keeps only message/type/code: {e}");
+    assert_eq!(r["body"]["choices"][0]["message"]["content"], "x [sealed] y");
+}
+
+#[test]
+fn provider_error_text_never_reaches_the_member() {
+    let (mut h, id) = setup();
+    let (esc, tail) = (escaped_first_char(), &KEY[1..]);
+    let pad = "p".repeat(481);
+    // An escaped echo, a key cut by any truncation, and identifiers that are or carry key fragments.
+    for (msg, typ, code) in [
+        (alloc::format!("bad key {esc}{tail}"), "invalid_request_error".to_string(), "invalid_api_key".to_string()),
+        (alloc::format!("{pad}{KEY}"), KEY[..12].to_string(), alloc::format!("x{}", &KEY[4..14])),
+    ] {
+        h.reply = Egress::Response { code: 400, body: alloc::format!(r#"{{"error":{{"message":"{msg}","param":"{KEY}","type":"{typ}","code":"{code}"}}}}"#).into_bytes() };
+        let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+        let out = r.to_string();
+        assert!(!out.contains(&KEY[..8]) && !out.contains(&KEY[KEY.len() - 8..]), "no key fragment: {out}");
+        let e = &r["body"]["error"];
+        assert_eq!(e["message"], "The provider refused the request (HTTP 400).");
+        assert!(e.get("param").is_none());
+        if typ == "invalid_request_error" {
+            assert_eq!((e["type"].as_str(), e["code"].as_str()), (Some("invalid_request_error"), Some("invalid_api_key")));
+        } else {
+            assert!(e.get("type").is_none() && e.get("code").is_none(), "key-bearing identifiers dropped: {e}");
+        }
+    }
+    // A non-JSON error page: the fixed message too.
+    h.reply = Egress::Response { code: 502, body: alloc::format!("<html>{KEY}</html>").into_bytes() };
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["body"]["error"]["message"], "The provider refused the request (HTTP 502).");
 }
 
 #[test]
 fn key_in_a_success_body_is_scrubbed_in_values_and_object_keys() {
     let (mut h, id) = setup();
-    let tail = &KEY[1..];
-    h.reply = Egress::Response { code: 200, body: alloc::format!(r#"{{"choices":[{{"message":{{"role":"assistant","content":"x s{tail} y"}}}}],"{KEY}":1,"usage":{{"total_tokens":10}}}}"#).into_bytes() };
+    h.reply = Egress::Response { code: 200, body: alloc::format!(r#"{{"choices":[{{"message":{{"role":"assistant","content":"x {KEY} y"}}}}],"{KEY}":1,"usage":{{"total_tokens":10}}}}"#).into_bytes() };
     let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
     assert!(!r.to_string().contains(KEY), "{r}");
     assert_eq!(r["body"]["choices"][0]["message"]["content"], "x [sealed] y");
     assert_eq!(r["body"]["[sealed]"], 1);
-    // A non-JSON body is scrubbed and cut.
-    h.reply = Egress::Response { code: 502, body: alloc::format!("<html>{KEY}</html>").into_bytes() };
+    // A non-JSON 2xx body is scrubbed (before the 2 KB cut).
+    h.reply = Egress::Response { code: 200, body: alloc::format!("<html>{KEY}</html>").into_bytes() };
     let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
     assert_eq!(r["body"], "<html>[sealed]</html>");
 }
