@@ -61,6 +61,8 @@ a:focus-visible,button:focus-visible,summary:focus-visible,pre:focus-visible{out
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;padding-bottom:14px}
 .brand{font:italic 700 27px/1 var(--font-display);text-decoration:none;display:inline-flex;align-items:center;gap:10px;min-height:44px}
 .brand svg{width:26px;height:26px}
+.brand{transition:color .18s ease}.brand:hover{color:var(--after)}
+main a:not(.btn):hover,.slip a:hover{color:var(--after);text-decoration-thickness:2px}
 header.top nav{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
 header.top nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;text-decoration:none;font-size:15px;border-radius:var(--radius);transition:background .18s ease,color .18s ease}
 header.top nav a:hover{background:var(--desk)}
@@ -171,7 +173,7 @@ h2 em{font-style:italic;font-weight:600}
 .seat-head small{color:var(--muted);font-size:14px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:12px}
 .tabs button{min-height:44px;padding:0 14px;font:600 14px var(--font-body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;transition:color .15s ease,border-color .15s ease}
-.tabs button:hover{color:var(--ink)}
+.tabs button:hover{color:var(--ink);background:rgba(167,123,44,.10)}
 .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 .seat pre{margin:0;background:var(--bg);border:1px solid var(--rule);border-radius:var(--radius);padding:14px;font-size:13px;line-height:1.6;overflow-x:auto;white-space:pre;min-height:150px}
 .seat .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
