@@ -13,6 +13,8 @@ pub const MAX_KEY_BYTES: usize = 512;
 /// Upper bounds an owner may set; keep every sum far from u64 overflow.
 pub const MAX_TOKENS_LIMIT: u64 = 1_000_000;
 pub const MAX_CAP: u64 = 1_000_000_000_000;
+/// Params refused outright (dropping them silently would hand a tool-calling client a plain reply).
+pub const UNSUPPORTED_PARAMS: [&str; 5] = ["tools", "tool_choice", "functions", "function_call", "response_format"];
 /// Request fields forwarded upstream. Anything else (tools, response_format, provider extras such as
 /// search or thinking budgets) is dropped: it can raise the owner's cost beyond the `max_tokens` clamp.
 pub const FORWARDED_FIELDS: [&str; 10] =
@@ -71,6 +73,11 @@ pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
         None | Some(Value::Null) => {}
         Some(n) if n.as_u64() == Some(1) => {}
         Some(_) => return Err(Deny::new(400, "keypool_n_unsupported", "n", "only n = 1 is supported")),
+    }
+    for k in UNSUPPORTED_PARAMS {
+        if obj.get(k).map(|v| !v.is_null()).unwrap_or(false) {
+            return Err(Deny::new(400, "keypool_unsupported_param", "param", format!("`{k}` is not supported (text chat only)")));
+        }
     }
     let messages = obj
         .get("messages")
@@ -263,6 +270,33 @@ pub fn settle(seat: &mut Seat, tokens: u64, success: bool, now: u64) {
     }
 }
 
+/// Admission: charge one request and the full reserve BEFORE egress, so parallel calls from the
+/// same seat see each other's in-flight spend when they run their checks.
+pub fn admit(seat: &mut Seat, reserve: u64, now: u64) {
+    roll(seat, now);
+    seat.req_today = seat.req_today.saturating_add(1);
+    seat.tok_today = seat.tok_today.saturating_add(reserve);
+    seat.tok_month = seat.tok_month.saturating_add(reserve);
+    seat.tok_total = seat.tok_total.saturating_add(reserve);
+}
+
+/// After egress: replace the reserve with the real charge (up or down) and record success.
+pub fn true_up(seat: &mut Seat, reserve: u64, tokens: u64, success: bool, now: u64) {
+    roll(seat, now);
+    let adj = |v: u64| if tokens >= reserve { v.saturating_add(tokens - reserve) } else { v.saturating_sub(reserve - tokens) };
+    seat.tok_today = adj(seat.tok_today);
+    seat.tok_month = adj(seat.tok_month);
+    seat.tok_total = adj(seat.tok_total);
+    if success {
+        let day = day_of(now);
+        seat.calls_ok = seat.calls_ok.saturating_add(1);
+        if seat.last_day != Some(day) {
+            seat.days_active = seat.days_active.saturating_add(1);
+            seat.last_day = Some(day);
+        }
+    }
+}
+
 /// Upstream key shape: non-empty, ≤ 512 bytes, printable ASCII with no whitespace.
 pub fn validate_key(key: &str) -> Result<(), &'static str> {
     if key.is_empty() {
@@ -357,7 +391,7 @@ mod tests {
     fn normalise_clamps_and_forces_non_streaming() {
         let raw = body(json!({"model":"qwen3.8-flash","messages":[{"role":"user","content":"hi"}],
             "max_completion_tokens": 5000, "max_tokens": 4000, "stream": true, "stream_options": {"include_usage": true},
-            "tools": [{"type":"function"}], "enable_search": true, "temperature": 0.2}));
+            "tools": null, "enable_search": true, "temperature": 0.2}));
         let n = normalise(&raw, &pool()).unwrap();
         let out: Value = serde_json::from_slice(&n.body).unwrap();
         assert_eq!(out["max_tokens"], 1000);
@@ -384,6 +418,8 @@ mod tests {
             (json!({"model":"gpt-x","messages":[{"role":"user","content":"hi"}]}), "keypool_model_not_allowed"),
             (json!({"messages":[{"role":"user","content":"hi"}]}), "keypool_model_missing"),
             (json!({"model":"qwen3.8-flash","messages":[{"role":"user","content":"hi"}],"n":2}), "keypool_n_unsupported"),
+            (json!({"model":"qwen3.8-flash","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function"}]}), "keypool_unsupported_param"),
+            (json!({"model":"qwen3.8-flash","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}), "keypool_unsupported_param"),
             (json!({"model":"qwen3.8-flash","messages":[]}), "keypool_messages_missing"),
             (json!({"model":"qwen3.8-flash","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"x"}}]}]}), "keypool_unsupported_content"),
             (json!(["not","object"]), "keypool_bad_json"),

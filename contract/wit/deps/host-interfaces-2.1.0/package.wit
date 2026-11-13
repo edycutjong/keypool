@@ -1,8 +1,7 @@
-// Host interfaces Keypool imports. `logging` and `kv-store` are copied from visor's vendored
-// host-interfaces-2.1.0 (same author, MIT). `http` mirrors the documented call shape
-// (docs: developers/adk/get-started/walkthrough/write-contract, "search.rs"): same request/response
-// records as `http-with-placeholders`, error carried as a string. Re-vendor from the
-// testnet-v1.0.12 host package when the live spike runs; the host refuses a mismatched import.
+// Host interfaces Keypool imports, copied (only the interfaces we use) from T3's canonical
+// `wit/deps/host-interfaces-2.1.0/package.wit` in the public Terminal-3/z-tenant-flight repository.
+// visor's older vendored copy had a `kv-store.scan` the canonical file does not, so it is not here:
+// the host must provide every function of an imported interface.
 package host:interfaces@2.1.0;
 
 interface logging {
@@ -16,12 +15,6 @@ interface kv-store {
   put: func(map-name: string, key: list<u8>, value: list<u8>) -> result<_, string>;
   delete: func(map-name: string, key: list<u8>) -> result<bool, string>;
   set-claims-digest: func(digest: list<u8>) -> result<_, string>;
-  scan: func(
-      map-name: string,
-      start: list<u8>,
-      end: list<u8>,
-      limit: u32,
-  ) -> result<list<tuple<list<u8>, list<u8>>>, string>;
 }
 
 interface http {

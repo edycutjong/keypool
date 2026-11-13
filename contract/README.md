@@ -13,10 +13,14 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
   `kp-enroll` are created for seat enrollment, which is not implemented yet (seats exist only in tests).
 - **Request policy**: only text chat-completions; forwarded fields are an allowlist (`model`, `messages`,
   `temperature`, `top_p`, `stop`, `max_tokens`, `stream`, `presence_penalty`, `frequency_penalty`,
-  `seed`); `max_tokens` is clamped to the pool's limit and `stream` forced off. The upstream host must be
-  a public DNS name (no IP-like labels, no wildcard-DNS services); T3's egress policy, which refuses
-  private, loopback and metadata hosts, is the second line.
-- **Caller checks**: `init` only by the tenant; `seal-key` only by the pool owner in their own session;
+  `seed`); `tools`, `tool_choice`, `functions`, `function_call` and `response_format` are refused with a
+  400; `max_tokens` is clamped to the pool's limit and `stream` forced off. The upstream host must be a
+  lowercase DNS name with no IP-like labels and not on a short denylist of wildcard-DNS services (nip.io,
+  sslip.io, xip.io, localtest.me, lvh.me, traefik.me); T3's egress policy, which refuses private, loopback
+  and metadata hosts, is the second line.
+- **Allowances**: a call charges one request and its full reserve (body bytes + clamped `max_tokens`)
+  before egress, then trues up to the provider's `usage.total_tokens`. Caps are soft under concurrency.
+- **Caller checks**: `init` only by the tenant; `seal-key` only when the caller DID is the pool owner (the admin is refused);
   `pool-status` by the owner, or by the admin acting for the owner.
 
 Every function is written against the `Host` trait (`src/host.rs`), so the whole state machine runs in

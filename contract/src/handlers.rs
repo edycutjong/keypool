@@ -84,7 +84,7 @@ struct InitIn {
     org_did: String,
 }
 
-/// One-time setup, callable only by the tenant that owns the contract (so nobody can front-run
+/// One-time setup, callable only by the tenant that owns the contract (so no other DID can front-run
 /// the registration and make themselves admin): records the admin and org DIDs.
 pub fn init(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let i: InitIn = parse(input, "init")?;
@@ -248,7 +248,7 @@ pub fn pool_status(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     for did in pool.seats.clone() {
         if let Some(mut s) = get::<Seat>(h, MAP_SEATS, &did)? {
             policy::roll(&mut s, now);
-            month_total += policy::month_contribution(&s, &month);
+            month_total = month_total.saturating_add(policy::month_contribution(&s, &month));
             seats.push(s);
         }
     }
@@ -299,7 +299,11 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let mut pool = load_pool(h, &i.pool)?;
     let Some(mut seat) = get::<Seat>(h, MAP_SEATS, &agent)? else {
         let d = Deny { status: 403, code: "keypool_no_seat", message: "caller holds no seat".into(), deny: "seat", reset_ms: None };
-        return Ok(deny_json(&d, &pool.id, None));
+        // `seen_caller` tells the spike which DID the host stamps on a delegated `invoke`
+        // (the seat agent, or the member named by `pii_did`): an open testnet question.
+        let mut v: Value = serde_json::from_slice(&deny_json(&d, &pool.id, None)).unwrap_or_default();
+        v["seen_caller"] = Value::String(short_did(&agent));
+        return Ok(serde_json::to_vec(&v).unwrap_or_default());
     };
     let now = h.now_secs();
     policy::roll(&mut seat, now);
@@ -318,12 +322,15 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     for did in pool.seats.iter().filter(|d| **d != seat.agent_did) {
         if let Some(mut s) = get::<Seat>(h, MAP_SEATS, did)? {
             policy::roll(&mut s, now);
-            pool_month += policy::month_contribution(&s, &month);
+            pool_month = pool_month.saturating_add(policy::month_contribution(&s, &month));
         }
     }
     if let Err(d) = policy::check_allowance(&pool, &seat, n.reserve, pool_month, now) {
         return Ok(deny_json(&d, &pool.id, Some(&seat)));
     }
+    // Charge the request and its full reserve before egress (trued up after).
+    policy::admit(&mut seat, n.reserve, now);
+    put(h, MAP_SEATS, &agent, &seat)?;
 
     let key = {
         let map = h.map(MAP_KEYS);
@@ -338,8 +345,14 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let egress = h.http_post(&url, headers, n.body);
 
     let (code, body) = match egress {
-        Egress::Response { code, body } => (Some(code), scrub(body, key.as_bytes())),
+        Egress::Response { code, body } => {
+            // Also the JSON-escaped form, in case the provider echoes the key inside a JSON string.
+            let escaped = serde_json::to_string(&key).unwrap_or_default();
+            let escaped = escaped.trim_matches('"');
+            (Some(code), scrub(scrub(body, key.as_bytes()), escaped.as_bytes()))
+        }
         Egress::Failed(e) => {
+            let e = String::from_utf8_lossy(&scrub(e.into_bytes(), key.as_bytes())).into_owned();
             h.log(&format!("chat egress failed: {e}"));
             (None, Vec::new())
         }
@@ -350,11 +363,16 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     // one waited on the upstream, and writing back the pre-egress copy would erase its charge.
     // (T3 re-runs a transaction whose writes contend, so the read-modify-write below is atomic.)
     let mut seat = get::<Seat>(h, MAP_SEATS, &agent)?.ok_or("seat vanished during the call")?;
-    policy::settle(&mut seat, tokens, success, now);
-    put(h, MAP_SEATS, &seat.agent_did.clone(), &seat)?;
+    policy::true_up(&mut seat, n.reserve, tokens, success, now);
+    put(h, MAP_SEATS, &agent, &seat)?;
     if matches!(code, Some(401) | Some(403)) {
-        pool.upstream_state = UpstreamState::Rejected;
-        put(h, MAP_POOLS, &pool.id.clone(), &pool)?;
+        // Re-read: the owner may have paused the pool or re-sealed a new key during the call. Only
+        // mark the key rejected if it is still the key this call used.
+        let mut fresh = load_pool(h, &pool.id)?;
+        if fresh.fp == pool.fp && fresh.upstream_state == UpstreamState::Sealed {
+            fresh.upstream_state = UpstreamState::Rejected;
+            put(h, MAP_POOLS, &fresh.id.clone(), &fresh)?;
+        }
     }
 
     let custom = json!({"pool": pool.id, "seat": seat.idx.to_string(), "tok": tokens.to_string()});
@@ -389,4 +407,11 @@ fn scrub(body: Vec<u8>, key: &[u8]) -> Vec<u8> {
         }
     }
     out
+}
+
+fn short_did(did: &str) -> String {
+    match did.strip_prefix("did:t3n:") {
+        Some(h) if h.len() > 8 => format!("did:t3n:{}…{}", &h[..4], &h[h.len() - 2..]),
+        _ => did.chars().take(24).collect(),
+    }
 }

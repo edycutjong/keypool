@@ -24,8 +24,10 @@ struct Fake {
     now: u64,
     reply: Egress,
     sent: Vec<(String, Vec<(String, String)>, Vec<u8>)>,
-    /// Simulate a parallel call from AGENT settling while this one waits on the upstream.
-    concurrent_settle: bool,
+    /// Runs while this call waits on the upstream (simulates a parallel writer).
+    during_egress: Option<fn(&mut Fake)>,
+    /// AGENT's `req_today` as stored at the moment of egress.
+    req_at_egress: Option<u64>,
 }
 
 impl Fake {
@@ -36,7 +38,8 @@ impl Fake {
             now: NOW,
             reply: Egress::Response { code: 200, body: br#"{"choices":[{"message":{"role":"assistant","content":"hi"}}],"usage":{"total_tokens":120}}"#.to_vec() },
             sent: vec![],
-            concurrent_settle: false,
+            during_egress: None,
+            req_at_egress: None,
         }
     }
     fn as_(&mut self, did: &str) -> &mut Self {
@@ -48,6 +51,10 @@ impl Fake {
     }
     fn seat(&self, agent: &str) -> Seat {
         serde_json::from_slice(self.raw(MAP_SEATS, agent).unwrap()).unwrap()
+    }
+    fn pool_ids(&self) -> Vec<String> {
+        let m = self.map(MAP_POOLS);
+        self.kv.keys().filter(|(mm, _)| *mm == m).map(|(_, k)| String::from_utf8(k.clone()).unwrap()).collect()
     }
     fn pool(&self, id: &str) -> Pool {
         serde_json::from_slice(self.raw(MAP_POOLS, id).unwrap()).unwrap()
@@ -79,11 +86,11 @@ impl Host for Fake {
     }
     fn http_post(&mut self, url: &str, headers: Vec<(String, String)>, body: Vec<u8>) -> Egress {
         self.sent.push((url.into(), headers, body));
-        if self.concurrent_settle {
-            let mut s: Seat = serde_json::from_slice(self.raw(MAP_SEATS, AGENT).unwrap()).unwrap();
-            crate::policy::settle(&mut s, 500, true, self.now);
-            let m = self.map(MAP_SEATS);
-            self.kv_put(&m, AGENT.as_bytes(), &serde_json::to_vec(&s).unwrap()).unwrap();
+        if let Some(b) = self.raw(MAP_SEATS, AGENT) {
+            self.req_at_egress = Some(serde_json::from_slice::<Seat>(b).unwrap().req_today);
+        }
+        if let Some(f) = self.during_egress {
+            f(self);
         }
         self.reply.clone()
     }
@@ -149,12 +156,43 @@ fn create_pool_bounds_caps() {
 }
 
 #[test]
-fn parallel_settle_is_not_lost() {
+fn parallel_settle_is_not_lost_and_reserve_is_held() {
     let (mut h, id) = setup();
-    h.concurrent_settle = true;
+    h.during_egress = Some(|f: &mut Fake| {
+        let mut s: Seat = serde_json::from_slice(f.raw(MAP_SEATS, AGENT).unwrap()).unwrap();
+        crate::policy::settle(&mut s, 500, true, f.now);
+        let m = f.map(MAP_SEATS);
+        f.kv_put(&m, AGENT.as_bytes(), &serde_json::to_vec(&s).unwrap()).unwrap();
+    });
     call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(h.req_at_egress, Some(1), "request charged before egress");
     let s = h.seat(AGENT);
     assert_eq!((s.req_today, s.tok_today, s.calls_ok), (2, 620, 2));
+}
+
+#[test]
+fn late_401_does_not_undo_owner_changes() {
+    let (mut h, id) = setup();
+    h.reply = Egress::Response { code: 401, body: b"{}".to_vec() };
+    h.during_egress = Some(|f: &mut Fake| {
+        let id = f.pool_ids()[0].clone();
+        let mut p = f.pool(&id);
+        p.killed = true;
+        p.fp = Some("0000feed".into()); // owner re-sealed a new key meanwhile
+        let m = f.map(MAP_POOLS);
+        f.kv_put(&m, id.as_bytes(), &serde_json::to_vec(&p).unwrap()).unwrap();
+    });
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let p = h.pool(&id);
+    assert!(p.killed, "pause kept");
+    assert_eq!(p.upstream_state, UpstreamState::Sealed, "new key not marked rejected");
+}
+
+#[test]
+fn no_seat_reports_seen_caller() {
+    let (mut h, id) = setup();
+    let r = call(handlers::chat, h.as_(MEMBER), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["seen_caller"], "did:t3n:0000…02");
 }
 
 #[test]
