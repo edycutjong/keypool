@@ -13,7 +13,9 @@
     "test": "npm test -w t3 && npm test -w server && cargo test --manifest-path contract/Cargo.toml",
     "typecheck": "npm run typecheck -w t3 && npm run typecheck -w server && tsc -p tsconfig.json",
     "contract:build": "cargo build --manifest-path contract/Cargo.toml --release --target wasm32-wasip2",
-    "spike": "tsx scripts/spike.ts"
+    "spike": "tsx scripts/spike.ts",
+    "usage-snapshot": "tsx scripts/usage-snapshot.ts",
+    "refill": "tsx scripts/refill.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.0"

@@ -9,6 +9,11 @@
 //   npm run spike -- latency [n]      # n (default 20, max 30) `invoke` chat calls with the seat key → p50/p95 vs the 30 s cap
 //                                     #   (needs a seat bound to the pool: the contract's bind-seat lands with enrollment)
 //   npm run spike -- usage            # getOrgUsageReport + getOrgActivityCountForWindow
+//   npm run spike -- flow <owner email> <member email>
+//                                     # the whole core flow through the real API router (server/) on testnet:
+//                                     #   owner ticket → session → invite → member claim-seat → session → /api/join
+//                                     #   → member edge → discoverCheckDelegation → chat via the proxy → wrong model 400
+//                                     #   → cap 429 (no egress) → revoke → 401, fingerprint unchanged (AC-2/3/4)
 //
 // Credentials are read from ~/.config/t3/keypool.env (T3_API_KEY=, T3_DID=, optional T3_ORG_DID=),
 // never from this repo. Spike state that must persist between stages (contract name and version,
@@ -26,7 +31,11 @@ import {
   resolveTrustAnchor,
   setEnvironment,
 } from "@terminal3/t3n-sdk";
+import { createHash, randomBytes } from "node:crypto";
+import { discoverCheckDelegation } from "@terminal3/t3n-sdk";
 import { openSession, seatGrants, SeatAdmin, shortDid, redactEmails, sha256Hex } from "../t3/src/index.js";
+import { createRouter } from "../server/src/index.js";
+import { t3Ports } from "../server/src/t3ports.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const EVIDENCE = join(ROOT, "evidence");
@@ -35,7 +44,7 @@ const STATE = join(homedir(), ".config", "t3", "keypool-spike.json");
 const QWEN = join(homedir(), ".config", "qwen", "qwen.env");
 const MODEL = "qwen3.8-flash";
 const CONTRACT_TAIL = "keypool";
-const MAP_TAILS = ["kp-config", "kp-keys", "kp-pools", "kp-seats", "kp-invites", "kp-tickets", "kp-enroll"];
+const MAP_TAILS = ["kp-config", "kp-keys", "kp-pools", "kp-seats", "kp-invites", "kp-tickets", "kp-enroll", "kp-index"];
 const UPSTREAM_HOST = "dashscope-intl.aliyuncs.com";
 const SDK_VERSION = JSON.parse(readFileSync(join(ROOT, "node_modules/@terminal3/t3n-sdk/package.json"), "utf8")).version as string;
 
@@ -254,6 +263,65 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
     const toMs = Date.now();
     const ev = await admin.usageEvidence(toMs - 7 * 86_400_000, toMs);
     save("usage-report", { stage: "usage", ...ev });
+  },
+
+  async flow([ownerEmail, memberEmail]) {
+    if (!ownerEmail || !memberEmail) throw new Error("usage: spike flow <owner email> <member email> (team inboxes, labelled as such)");
+    const st = loadState();
+    const contract = need(st, "contract", "deploy");
+    const version = need(st, "version", "deploy");
+    const pool = need(st, "pool", "pool");
+    const c = creds();
+    const ports = await t3Ports({ adminKey: c.T3_API_KEY, orgDid: c.T3_ORG_DID, contractName: contract, contractId: contract, contractVersion: version });
+    const PUBLIC = "https://keypool.local";
+    const route = createRouter({ ...ports, cfg: { publicUrl: PUBLIC, sessionSecret: randomBytes(32).toString("hex"), contractId: contract, initialCredits: 1, followUpCredits: 0, maxTopUp: 10, internalDids: [] } });
+    const steps: Array<{ step: string; ok: boolean; ms: number; detail?: unknown }> = [];
+    const step = async <T>(name: string, f: () => Promise<T>, pass: (v: T) => boolean, detail?: (v: T) => unknown): Promise<T> => {
+      const [v, ms] = await timed(f);
+      steps.push({ step: name, ok: pass(v), ms, detail: detail?.(v) });
+      console.log(`${pass(v) ? "PASS" : "FAIL"} ${name} (${ms} ms)`);
+      return v;
+    };
+    const nonce = () => randomBytes(24).toString("base64url");
+    const nh = (n: string) => createHash("sha256").update(n).digest("hex");
+    const call = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      route(new Request(PUBLIC + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
+    const cookieOf = (r: Response) => (r.headers.get("set-cookie") ?? "").split(";")[0];
+    const script = { script_name: contract, script_version: version };
+
+    const owner = await otpSession(ownerEmail);
+    const on = nonce();
+    await owner.client.executeAndDecode({ ...script, function_name: "owner-ticket", input: { pool, nonce_hash: nh(on) } });
+    const ownerSess = await step("owner session (ticket → /api/session)", () => call("/api/session", { nonce: on }), (r) => r.status === 200);
+    const ownerCookie = cookieOf(ownerSess);
+    const inv = await step("invite (/api/pools/:id/invite)", async () => (await call(`/api/pools/${pool}/invite`, { seats: 2, ttl_hours: 1 }, { cookie: ownerCookie })).json() as Promise<{ url?: string }>, (j) => !!j.url);
+    const code = inv.url!.split("#")[1];
+
+    const member = await otpSession(memberEmail);
+    const mn = nonce();
+    await step("member claim-seat (own session)", () => member.client.executeAndDecode<{ ok: boolean; code?: string }>({ ...script, function_name: "claim-seat", input: { code, nonce_hash: nh(mn) } }), (r) => r.ok, (r) => r);
+    const memSess = await step("member session", () => call("/api/session", { nonce: mn }), (r) => r.status === 200);
+    const memCookie = cookieOf(memSess);
+    const joined = await step("join (/api/join: mint → record → owner → bind → org edge)", async () => (await call("/api/join", { pool, label: "team test inbox" }, { cookie: memCookie })).json() as Promise<Record<string, unknown>>, (j) => j.ok === true, (j) => ({ agent: shortDid(String(j.agent_did ?? "")), error: j.error }));
+    const apiKey = String(joined.api_key);
+    saveState({ member_did: member.did, agent_did: String(joined.agent_did), seat_api_key: apiKey });
+    await step("member edge (updateMemberDelegation, allowed_hosts)", () => member.client.updateMemberDelegation(joined.member_grants as never), () => true);
+    await step("discoverCheckDelegation (both edges)", () => discoverCheckDelegation({ apiKey, baseUrl: member.nodeUrl }, { contract, pii_did: member.did, functions: ["chat"], scopes: [] }), (g) => g.authorised, (g) => ({ authorised: g.authorised, missing: g.missing }));
+    await call("/api/join/confirm", { pool }, { cookie: memCookie });
+
+    const chat = (body: unknown) => route(new Request(`${PUBLIC}/p/${pool}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body) }));
+    const hello = { model: MODEL, max_tokens: 64, messages: [{ role: "user", content: "Say hello in five words." }] };
+    await step("AC-2/3 chat via proxy → 200", () => chat(hello), (r) => r.status === 200, (r) => r.status);
+    await step("AC-3 wrong model → 400", () => chat({ ...hello, model: "not-in-pool" }), (r) => r.status === 400, (r) => r.status);
+    const fp0 = ((await (await route(new Request(`${PUBLIC}/api/pools/${pool}`, { headers: { cookie: ownerCookie } }))).json()) as { pool?: { fp?: string } }).pool?.fp;
+    await call(`/api/pools/${pool}/caps`, { cap_req_day: 1 }, { cookie: ownerCookie });
+    await step("AC-3 over cap → 429 (refused before egress)", () => chat(hello), (r) => r.status === 429, (r) => r.status);
+    await call(`/api/pools/${pool}/caps`, { cap_req_day: 40 }, { cookie: ownerCookie });
+    await step("AC-4 revoke (deleteAgent → revoke-seat)", () => call(`/api/pools/${pool}/revoke`, { agent_did: joined.agent_did }, { cookie: ownerCookie }), (r) => r.status === 200);
+    await step("AC-4 revoked seat → 401", () => chat(hello), (r) => r.status === 401, (r) => r.status);
+    const fp1 = ((await (await route(new Request(`${PUBLIC}/api/pools/${pool}`, { headers: { cookie: ownerCookie } }))).json()) as { pool?: { fp?: string } }).pool?.fp;
+    steps.push({ step: "AC-4 fingerprint unchanged", ok: !!fp0 && fp0 === fp1, ms: 0 });
+    save("flow", { stage: "flow", member_label: "team test inboxes (not external users)", owner_did: shortDid(owner.did), member_did: shortDid(member.did), pass: steps.every((s) => s.ok), steps });
   },
 };
 
