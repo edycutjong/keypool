@@ -52,12 +52,18 @@ export default function NewPool() {
     const r = await contractCall<{ fp: string }>(session, cfg, "seal-key", { pool, key: key.trim() });
     setKey("");
     setFp(r.fp);
-    const s = await ownerSession(session, cfg, pool);
-    if (s.status !== 200) throw new Error("Sealed, but the owner session was refused; open the pool page and sign in again.");
-    const inv = await api<{ url?: string }>(`/api/pools/${pool}/invite`, { seats: 10, ttl_hours: 72 });
-    if (!inv.body.url) throw new Error("Sealed, but the invite could not be created; open the pool page.");
-    setInvite(inv.body.url);
+    await makeInvite();
   });
+  async function makeInvite() {
+    if (!session || !cfg || !pool) return;
+    const s = await ownerSession(session, cfg, pool);
+    if (s.status !== 200) throw new Error("Sealed, but the owner session was refused; try again or open the pool page and sign in again.");
+    const inv = await api<{ url?: string }>(`/api/pools/${pool}/invite`, { seats: 10, ttl_hours: 72 });
+    if (!inv.body.url) throw new Error("Sealed, but the invite could not be created; try again or open the pool page.");
+    setInvite(inv.body.url);
+  }
+  const [copied, setCopied] = useState(false);
+  const copyInvite = async () => { await navigator.clipboard?.writeText(invite ?? "").catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 1500); };
 
   const share = async () => {
     if (!invite) return;
@@ -91,8 +97,8 @@ export default function NewPool() {
           </div>
           <label htmlFor="cm">Pool tokens / month</label>
           <input id="cm" type="number" min={1} value={capMonth} onChange={(e) => setCapMonth(Number(e.target.value))} />
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400 }}>
-            <input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} style={{ width: 24, minHeight: 24, marginTop: 2 }} />
+          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontWeight: 400, minHeight: 44 }}>
+            <input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} style={{ width: 24, minHeight: 24, marginTop: 10 }} />
             <span>I&apos;m allowed to share this key under my provider&apos;s terms and I answer to them.</span>
           </label>
           <p className="muted">Caps are soft under concurrent calls. Also set a spend limit at your provider if it offers one.</p>
@@ -119,11 +125,16 @@ export default function NewPool() {
               <pre tabIndex={0} style={{ whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{invite}</pre>
               <div className="actions">
                 <button onClick={share}>Share</button>
-                <button className="ghost" onClick={() => navigator.clipboard?.writeText(invite)}>Copy link</button>
+                <button className="ghost" onClick={copyInvite}>{copied ? "Copied ✓" : "Copy link"}</button>
                 <Link className="btn ghost" href={`/pool/${pool}`}>Open the pool</Link>
               </div>
             </>
-          ) : <p>Making the invite…</p>}
+          ) : (
+            <>
+              <p>{busy ? "Making the invite…" : "The key is sealed. The invite is not made yet."}</p>
+              <div className="actions"><button onClick={() => guard(makeInvite)} disabled={busy}>Make the invite</button>{pool && <Link className="btn ghost" href={`/pool/${pool}`}>Open the pool</Link>}</div>
+            </>
+          )}
         </div>
       )}
       {err && <div className="banner bad" role="alert">{err}</div>}

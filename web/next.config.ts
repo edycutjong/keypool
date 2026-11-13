@@ -12,6 +12,15 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: { "/traction": ["../evidence/**/*"], "/judge": ["../evidence/**/*"] },
   turbopack: { root },
   poweredByHeader: false,
+  async headers() {
+    const csp = ["default-src 'self'", "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join("; ");
+    return [{ source: "/:path*", headers: [
+      { key: "Content-Security-Policy", value: csp },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+    ] }];
+  },
   // The workspace packages are Node-ESM: `./x.js` names a `x.ts` source file.
   webpack(config, { isServer, webpack: wp }) {
     if (!isServer) {

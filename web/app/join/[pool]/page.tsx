@@ -19,7 +19,18 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
   const [joined, setJoined] = useState<Joined | null>(null);
   const [err, setErr] = useState("");
   const [started, setStarted] = useState(false);
-  useEffect(() => { setCode(window.location.hash.slice(1)); }, []);
+  const [grant, setGrant] = useState<{ session: Session; grants: unknown } | null>(null);
+  useEffect(() => {
+    setCode(window.location.hash.slice(1));
+    // The invite code is read once; take it out of the address bar and history entry.
+    if (window.location.hash) history.replaceState(null, "", window.location.pathname);
+  }, []);
+  async function retryGrant() {
+    if (!grant) return;
+    setErr(""); mark(2, "run");
+    try { await grant.session.client.updateMemberDelegation(grant.grants as never); mark(2, "done"); mark(3, "done"); await api("/api/join/confirm", { pool }); }
+    catch (e) { mark(2, "fail"); setErr(String((e as Error)?.message ?? e).slice(0, 240)); }
+  }
   const mark = (i: number, s: Step) => setSteps((p) => p.map((x, k) => (k === i ? s : x)));
 
   async function run(session: Session) {
@@ -40,9 +51,10 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
       const j = await api<Joined>("/api/join", { pool, label: "" });
       if (j.status !== 200 || !j.body.ok || !j.body.api_key) throw new Error(j.body.error?.message ?? "Could not mint your seat.");
       mark(1, "done"); at = 2; mark(2, "run");
+      setJoined(j.body); // the seat key is shown once: never hold it back behind the next step
+      setGrant({ session, grants: j.body.member_grants });
       await session.client.updateMemberDelegation(j.body.member_grants as never);
       mark(2, "done"); at = 3;
-      setJoined(j.body);
       mark(3, "done");
       await api("/api/join/confirm", { pool });
     } catch (e) {
@@ -79,7 +91,7 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
           <p className="muted">Allowed models: {(joined.models ?? []).join(", ")}. Calls reach {joined.upstream_host} only. Replies are not streamed.</p>
         </div>
       )}
-      {err && <div className="banner bad" role="alert">{err}</div>}
+      {err && <div className="banner bad" role="alert">{err}{grant && steps[2] === "fail" && <div className="actions"><button onClick={retryGrant}>Try the last step again</button></div>}</div>}
     </div>
   );
 }

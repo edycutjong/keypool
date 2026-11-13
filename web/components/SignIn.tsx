@@ -24,10 +24,12 @@ export default function SignIn({ onSession, hint }: { onSession: (s: Session, em
     e.preventDefault();
     setStage("connecting");
     setMsg("");
+    setCells(Array(6).fill(""));
     try {
       const s = await signIn(email.trim(), () => new Promise<string>((res) => { resolveCode.current = res; setStage("code"); setTimeout(() => refs.current[0]?.focus(), 50); }));
       onSession(s, email.trim());
     } catch (err) {
+      setCells(Array(6).fill(""));
       setStage("error");
       setMsg(String((err as Error)?.message ?? err).slice(0, 200));
     }
@@ -79,7 +81,7 @@ export default function SignIn({ onSession, hint }: { onSession: (s: Session, em
                 value={c}
                 inputMode="numeric"
                 autoComplete={i === 0 ? "one-time-code" : "off"}
-                aria-label={`Digit ${i + 1}`}
+                aria-label={i === 0 ? `Digit 1 of 6, code sent to ${email}` : `Digit ${i + 1}`}
                 onChange={(e) => put(i, e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Backspace" && !cells[i] && i > 0) refs.current[i - 1]?.focus(); }}
                 disabled={stage === "verifying"}
@@ -87,9 +89,10 @@ export default function SignIn({ onSession, hint }: { onSession: (s: Session, em
             ))}
           </div>
           <p className="muted" style={{ marginTop: 8 }}>{stage === "verifying" ? "Checking the code…" : "Type or paste it; it submits itself."}</p>
+          {stage === "code" && <div className="actions"><button type="button" className="ghost" onClick={() => window.location.reload()}>Wrong email? Start again</button></div>}
         </div>
       )}
-      {stage === "error" && <div className="banner bad" role="alert" style={{ marginTop: 12 }}>Sign-in did not finish: {msg || "unknown error"}. Check the address and try again.</div>}
+      {stage === "error" && <div className="banner bad" role="alert" style={{ marginTop: 12 }}>Sign-in did not finish: {msg || "unknown error"}. A wrong or expired code ends the attempt: check the address and ask for a new code.</div>}
     </div>
   );
 }

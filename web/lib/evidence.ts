@@ -31,7 +31,7 @@ export function readSnapshots(dir = evidenceDir()): Snapshot[] {
   for (const f of readdirSync(dir).filter((n) => DAY_FILE.test(n)).sort()) {
     try {
       const j = JSON.parse(readFileSync(path.join(dir, f), "utf8")) as Partial<Snapshot>;
-      if (!j.traction || typeof j.report_sha256 !== "string" || typeof j.recorded_at !== "string") continue;
+      if (!j.traction || typeof j.traction !== "object" || typeof j.report_sha256 !== "string" || typeof j.recorded_at !== "string") continue;
       out.push({ ...(j as Snapshot), file: f, date: f.slice(0, 10) });
     } catch {
       /* a malformed file is skipped, never shown */

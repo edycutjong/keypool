@@ -1,15 +1,15 @@
 # Onboarding timing (375 px phone viewport)
 
-Run: 2026-11-13T20:10:25.345Z against https://keypool.vercel.app (deployment configured: false).
+Run: 2026-11-13T20:17:27.627Z against http://localhost:3111 (deployment configured: false).
 
 | page | usable after (ms) | horizontal overflow (px) | controls under 40 px high |
 |---|---|---|---|
-| / | 1475 | 0 | none |
-| /pool/new | 592 | 0 | none |
-| /join/demo | 1440 | 0 | none |
-| /signin | 544 | 0 | none |
+| / | 59 | 0 | none |
+| /pool/new | 25 | 0 | none |
+| /join/demo | 162 | 0 | none |
+| /signin | 134 | 0 | none |
 
-Browser → Terminal 3 testnet handshake on the sign-in form: Terminal 3 testnet reachable (handshake 3935 ms) (waited 4973 ms after the form was usable).
+Browser → Terminal 3 testnet: same-origin relay: trust-manifest 200, status 200 (108 ms); the SDK handshake itself runs on the sign-in form of a configured deployment (108 ms).
 Console/page errors: none
 
-**Not measured:** the 60-second invite → first completion path. This deployment has no T3 developer key and no registered contract, so the code step and the claim cannot run. The numbers above are page readiness only.
+**Not measured:** the 60-second invite → first completion path, the OTP cells, the owner form and the terms checkbox. This deployment has no T3 developer key and no registered contract, so those screens are hidden behind a "Not live yet" notice and cannot render. The numbers above are page readiness of the screens that do render; re-run against a configured deployment (the threshold to meet there is 44 px).

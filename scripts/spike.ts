@@ -69,7 +69,7 @@ function envFile(path: string, hint: string): Record<string, string> {
 }
 
 function creds(): Record<string, string> {
-  const c = envFile(CREDS, "claim the T3 developer key first; see the project's HUMAN-TODO");
+  const c = envFile(CREDS, "claim the T3 developer key first; save T3_API_KEY to ~/.config/t3/keypool.env");
   if (!c.T3_API_KEY) throw new Error(`${CREDS} has no T3_API_KEY`);
   return c;
 }
