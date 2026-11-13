@@ -10,7 +10,7 @@ flowchart LR
   M[Member client<br/>OpenAI-compatible, seat key as Bearer] -->|POST /p/pool/v1/chat/completions| P[Keypool API on Vercel<br/>server/ + web/]
   P -->|invoke chat, seat key| C[(Keypool contract in T3 TEE<br/>Rust to WASM)]
   C -->|KV: caps, counters, kp-revoked| C
-  C -->|WIT http, non-streaming, one allowed host| U[Upstream LLM provider]
+  C -->|WIT http, non-streaming, the pool's one upstream host| U[Upstream LLM provider]
   P -->|createAgent, fundAgent, deleteAgent,<br/>grants, activity log| T[T3 tenant APIs]
   T -->|signed getOrgUsageReport| D[/traction dashboard/]
 ```

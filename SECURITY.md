@@ -4,9 +4,9 @@ Keypool is an early testnet build. Report vulnerabilities privately through GitH
 
 ## Key-handling policy
 
-- The upstream provider key is pasted by the owner in their own encrypted T3 session straight into a contract-only map. No Keypool API route accepts it; the web server never receives it.
-- No function of the contract returns the key (an export-list test enforces this). Upstream replies are decoded and scrubbed of the key, and error replies carry no provider text.
-- Seat keys pass through the API as the Bearer of each call. The server code never logs or stores them; only an in-memory hash is kept.
-- Revocation: `deleteAgent` plus a `kp-revoked` marker the contract checks on every call.
-- Credentials (T3 developer key, provider keys) live in `~/.config/`, never in the tree. CI runs gitleaks on every push.
+- The upstream provider key is pasted by the owner in their own encrypted T3 session straight into a contract-only map. No Keypool API route accepts it; our web server only relays that session as ciphertext.
+- No contract function returns the key (an export-list test pins the exported functions). Upstream replies are decoded and scrubbed of the key, and error replies return a fixed message plus the provider's `type` / `code` only when they are short identifiers sharing no 8-byte fragment with the key, never provider message text.
+- Seat keys pass through the API as the Bearer of each call. The server code never logs or stores them; its caches hold only a SHA-256 of it; the raw key lives in memory for the life of the request.
+- Revocation: `deleteAgent` plus a `kp-revoked` marker the contract checks on every `chat` call.
+- Credentials (T3 developer key, provider keys) live in `~/.config/`, never in the tree. CI runs gitleaks on every push to `main` and every pull request.
 - Trust boundary: Keypool's own T3 tenant account administers the contract-only map and can register new contract versions, so it could read or replace the key.
