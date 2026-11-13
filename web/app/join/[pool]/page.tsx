@@ -1,5 +1,5 @@
 "use client";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import type { Session } from "../../../../t3/src/session";
 import SignIn from "../../../components/SignIn";
 import Snippets from "../../../components/Snippets";
@@ -20,22 +20,27 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
   const [err, setErr] = useState("");
   const [started, setStarted] = useState(false);
   const [grant, setGrant] = useState<{ session: Session; grants: unknown } | null>(null);
+  const lastSession = useRef<Session | null>(null);
   useEffect(() => {
-    setCode(window.location.hash.slice(1));
-    // The invite code is read once; take it out of the address bar and history entry.
-    if (window.location.hash) history.replaceState(null, "", window.location.pathname);
+    const h = window.location.hash.slice(1);
+    if (h) setCode(h);
   }, []);
   async function retryGrant() {
     if (!grant) return;
     setErr(""); mark(2, "run");
-    try { await grant.session.client.updateMemberDelegation(grant.grants as never); mark(2, "done"); mark(3, "done"); await api("/api/join/confirm", { pool }); }
-    catch (e) { mark(2, "fail"); setErr(String((e as Error)?.message ?? e).slice(0, 240)); }
+    try {
+      await grant.session.client.updateMemberDelegation(grant.grants as never);
+      mark(2, "done"); mark(3, "run");
+      await api("/api/join/confirm", { pool });
+      mark(3, "done");
+    } catch (e) { mark(2, "fail"); setErr(String((e as Error)?.message ?? e).slice(0, 240)); }
   }
   const mark = (i: number, s: Step) => setSteps((p) => p.map((x, k) => (k === i ? s : x)));
 
   async function run(session: Session) {
-    if (!cfg?.contract) return;
-    setStarted(true); setErr("");
+    lastSession.current = session;
+    if (!cfg?.contract) { setStarted(true); setErr("This deployment has no contract configured; ask the owner to try again later."); return; }
+    setStarted(true); setErr(""); setSteps(["wait", "wait", "wait", "wait"]);
     let at = 0;
     try {
       mark(0, "run");
@@ -48,15 +53,17 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
       const s = await api("/api/session", { nonce: ticketNonce });
       if (s.status !== 200) throw new Error("Sign-in was not accepted by the server; try the link again.");
       mark(0, "done"); at = 1; mark(1, "run");
+      // The claim went through: the invite code has done its job, take it out of the address bar.
+      if (window.location.hash) history.replaceState(null, "", window.location.pathname);
       const j = await api<Joined>("/api/join", { pool, label: "" });
       if (j.status !== 200 || !j.body.ok || !j.body.api_key) throw new Error(j.body.error?.message ?? "Could not mint your seat.");
       mark(1, "done"); at = 2; mark(2, "run");
       setJoined(j.body); // the seat key is shown once: never hold it back behind the next step
       setGrant({ session, grants: j.body.member_grants });
       await session.client.updateMemberDelegation(j.body.member_grants as never);
-      mark(2, "done"); at = 3;
-      mark(3, "done");
+      mark(2, "done"); at = 3; mark(3, "run");
       await api("/api/join/confirm", { pool });
+      mark(3, "done");
     } catch (e) {
       mark(at, "fail");
       setErr(String((e as Error)?.message ?? e).slice(0, 240));
@@ -91,7 +98,10 @@ export default function Join({ params }: { params: Promise<{ pool: string }> }) 
           <p className="muted">Allowed models: {(joined.models ?? []).join(", ")}. Calls reach {joined.upstream_host} only. Replies are not streamed.</p>
         </div>
       )}
-      {err && <div className="banner bad" role="alert">{err}{grant && steps[2] === "fail" && <div className="actions"><button onClick={retryGrant}>Try the last step again</button></div>}</div>}
+      {err && <div className="banner bad" role="alert">{err}
+        {grant && steps[2] === "fail" && <div className="actions"><button onClick={retryGrant}>Try the last step again</button></div>}
+        {!grant && started && lastSession.current && <div className="actions"><button onClick={() => lastSession.current && run(lastSession.current)}>Try again</button></div>}
+      </div>}
     </div>
   );
 }

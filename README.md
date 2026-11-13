@@ -7,7 +7,7 @@ testnet yet).
 
 **Status: early build on T3 Network testnet. Not production.** What exists today is listed below. The live
 evidence so far is one testnet handshake ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)).
-The member flow is written and tested offline; it has not run on testnet yet, and there is no web app yet.
+The member flow is written and tested offline; it has not run on testnet yet. A Next.js app (`web/`) is deployed at https://keypool.vercel.app but switched off for sign-in until a Terminal 3 developer key is configured.
 
 | Part | Where | State today |
 |---|---|---|

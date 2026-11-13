@@ -8,4 +8,4 @@ setNodeUrl(relay);
 const [wasmComponent, trustAnchor] = await Promise.all([loadWasmComponent(), resolveTrustAnchor("testnet", { baseUrl: relay })]);
 const t0 = performance.now();
 await new T3nClient({ baseUrl: relay, wasmComponent, trustAnchor }).handshake();
-console.log(`handshake through ${relay} ok in ${Math.round(performance.now() - t0)} ms (trust anchor verified against the SDK-pinned operator key)`);
+console.log(`handshake through ${relay} ok in ${Math.round(performance.now() - t0)} ms (from Node; the SDK resolved a trust anchor and completed the handshake, which this script does not independently check)`);

@@ -36,14 +36,16 @@ export default function SignIn({ onSession, hint }: { onSession: (s: Session, em
   }
 
   function put(i: number, v: string) {
-    const d = v.replace(/\D/g, "");
-    if (d.length > 1) {
-      // paste-to-fill
+    let d = v.replace(/\D/g, "");
+    if (d.length >= 6) {
+      // paste or the phone's one-time-code autofill: the whole code arrives in one cell
       const next = Array(6).fill("").map((_, k) => d[k] ?? "");
       setCells(next);
-      if (d.length >= 6) submit(next.join(""));
+      submit(next.join(""));
       return;
     }
+    // typing over a filled cell: keep the digit just typed
+    if (d.length > 1) d = d.slice(-1);
     const next = [...cells];
     next[i] = d;
     setCells(next);

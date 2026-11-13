@@ -20,7 +20,7 @@ describe("T3 relay", () => {
     expect((await POST(new Request("http://l/t3/api/rpc", { method: "POST", body: "x", headers: { "content-length": "999999" } }), ctx("api/rpc"))).status).toBe(413);
     expect(f).not.toHaveBeenCalled();
     expect(limited("9.9.9.9", 1)).toBe(false);
-    for (let i = 0; i < 119; i++) limited("9.9.9.9", 2);
+    for (let i = 0; i < 239; i++) limited("9.9.9.9", 2);
     expect(limited("9.9.9.9", 3)).toBe(true);
     expect(limited("9.9.9.9", 1 + 61_000)).toBe(false);
   });

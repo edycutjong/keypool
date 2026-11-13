@@ -16,17 +16,17 @@ export default function Traction() {
   return (
     <div className="wrap">
       <h1>Traction</h1>
-      <p className="muted">Every number on this page comes from a file committed under <code>evidence/usage/</code> in the repo, produced by one daily run against Terminal 3 testnet. Member DIDs and emails are never shown. Team and test accounts are excluded and counted separately.</p>
+      <p className="muted">Every number on this page comes from a file committed under <code>evidence/usage/</code> in the repo, written by the repo&apos;s usage-snapshot script (run daily once members exist; none has run yet). This page shows counts only; the linked evidence files hold Terminal 3&apos;s signed report with emails redacted. Team and test accounts are excluded and counted separately.</p>
       {!last && <div className="banner" role="status"><strong>No evidence recorded yet.</strong> The first daily snapshot appears here once the first pool has real members. A dash means &quot;not measured&quot;, not zero.</div>}
       <div className="figs">
-        {fig("external members registered (seat claimed)", t?.registered)}
+        {fig("external members registered (seat minted)", t?.registered)}
         {fig("active (≥ 1 completed call)", t?.active)}
         {fig("repeat (≥ 2 distinct UTC days)", t?.repeat)}
         {fig("active in the last 7 days", t?.active_7d)}
       </div>
       {last && (
         <p className="muted">
-          Latest snapshot {last.recorded_at} · {t?.calls_ok.toLocaleString()} successful calls · team/test seats excluded: {t?.internal_excluded} · Terminal 3 activity count for the window (org-wide, includes team and failed calls): {last.activity_count ?? "not returned"}.
+          Latest snapshot {last.recorded_at} · {t?.calls_ok.toLocaleString()} successful calls · team/test seats excluded: {t?.internal_excluded} · Terminal 3 activity count for the window (org-wide, includes team accounts): {last.activity_count ?? "not returned"}.
         </p>
       )}
       <h2>Signed usage reports</h2>
