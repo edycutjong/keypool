@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keypool: share one API key, members never see it (Terminal 3 testnet)</title>
+<meta name="description" content="Share one LLM API key with your team or class. Each person signs in with an email code and gets their own capped seat. The key stays sealed in a Terminal 3 contract. Testnet.">
+<link rel="canonical" href="https://keypool.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Keypool">
+<meta property="og:title" content="Your team's API key finally leaves the group chat.">
+<meta property="og:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
+<meta property="og:url" content="https://keypool.vercel.app/">
+<meta property="og:image" content="https://keypool.vercel.app/landing/og.png?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Your team's API key finally leaves the group chat.">
+<meta name="twitter:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
+<meta name="twitter:image" content="https://keypool.vercel.app/landing/og.png?v=1">
+<meta name="theme-color" content="#F4EFE4">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/landing/fonts/bodoni-moda-normal-400-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/fonts/bodoni-moda-italic-400-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/fonts/instrument-sans-normal-400-700.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add("js");</script>
+<style>
+@font-face{font-family:"Bodoni Moda";font-style:normal;font-weight:400 800;font-display:swap;src:url(/landing/fonts/bodoni-moda-normal-400-800.woff2) format("woff2")}
+@font-face{font-family:"Bodoni Moda";font-style:italic;font-weight:400 800;font-display:swap;src:url(/landing/fonts/bodoni-moda-italic-400-800.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(/landing/fonts/instrument-sans-normal-400-700.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(/landing/fonts/ibm-plex-mono-normal-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(/landing/fonts/ibm-plex-mono-normal-600.woff2) format("woff2")}
+:root{
+  --bg:#F4EFE4;--card:#FBF8F1;--ink:#1F1B16;--muted:#6B6355;--rule:#D9CFBD;--brass:#A77B2C;
+  --before:#C2410C;--after:#1E5B47;--void:#8E2A1E;
+  --font-display:"Bodoni Moda","Bodoni 72",Didot,Georgia,serif;
+  --font-body:"Instrument Sans","Helvetica Neue",Arial,sans-serif;
+  --font-data:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --radius-fob:999px;--radius:6px;--stamp-tilt:-4deg;
+  --desk:#E9DFCB;--hole:#D3C5AA;--ink-2:#3A342B;--paper-dark:#26211B;
+}
+*{box-sizing:border-box}
+html{overflow-x:clip;-webkit-text-size-adjust:100%;scroll-behavior:smooth;scrollbar-color:var(--brass) var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--font-body)}
+::selection{background:var(--brass);color:var(--card)}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible,button:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid var(--brass);outline-offset:3px;border-radius:4px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.mono,code,pre{font-family:var(--font-data)}
+
+/* status slip */
+.slip{background:var(--paper-dark);color:var(--card);font-size:14px;line-height:1.45}
+.slip .wrap{display:flex;gap:10px;align-items:center;padding-top:9px;padding-bottom:9px}
+.slip .dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--brass)}
+.slip[data-live="false"] .dot{background:var(--before)}
+.slip[data-live="true"] .dot{background:#5FAE8E}
+.slip a{color:var(--card)}
+
+/* nav */
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;padding-bottom:14px}
+.brand{font:italic 700 27px/1 var(--font-display);text-decoration:none;display:inline-flex;align-items:center;gap:10px;min-height:44px}
+.brand svg{width:26px;height:26px}
+header.top nav{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+header.top nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;text-decoration:none;font-size:15px;border-radius:var(--radius);transition:background .18s ease,color .18s ease}
+header.top nav a:hover{background:var(--desk)}
+header.top nav a.pill{background:var(--ink);color:var(--card);margin-left:8px}
+header.top nav a.pill:hover{background:var(--after)}
+
+/* hero */
+.hero{position:relative;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  background:radial-gradient(ellipse 50% 70% at 78% 45%,rgba(167,123,44,.16),transparent 70%),
+             repeating-linear-gradient(0deg,transparent 0 35px,rgba(167,123,44,.11) 35px 36px),var(--bg)}
+.hero::before{content:"";position:absolute;top:0;bottom:0;left:max(20px,calc(50% - 600px));border-left:2px solid rgba(194,65,12,.18);pointer-events:none}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:56px;align-items:center;padding-top:72px;padding-bottom:76px}
+.eyebrow{font:600 12px/1.2 var(--font-body);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+.eyebrow b{color:var(--after);font-weight:600}
+h1{font:500 clamp(42px,5.4vw,78px)/1.03 var(--font-display);letter-spacing:-.012em;margin:0 0 24px;text-wrap:balance}
+h1 em{font-style:italic;font-weight:600;background:linear-gradient(transparent 60%,rgba(167,123,44,.30) 60%,rgba(167,123,44,.30) 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .04em}
+.sub{font-size:19px;line-height:1.6;color:var(--ink-2);max-width:33em;margin:0 0 30px}
+.sub b{font:italic 700 1.3em/1 var(--font-display);color:var(--ink)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{min-height:50px;display:inline-flex;align-items:center;gap:10px;padding:0 24px;border-radius:var(--radius);text-decoration:none;font-weight:600;font-size:16px;border:1.5px solid var(--ink);background:var(--ink);color:var(--card);transition:transform .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease;cursor:pointer}
+.btn:hover{background:var(--after);border-color:var(--after);transform:translateY(-2px);box-shadow:0 8px 18px -10px rgba(30,91,71,.7)}
+.btn:active{transform:translateY(0)}
+.btn.alt{background:transparent;color:var(--ink)}
+.btn.alt:hover{background:var(--desk);color:var(--ink);border-color:var(--ink);box-shadow:none}
+.cta .note{font-size:14px;color:var(--muted);flex-basis:100%;margin-top:4px}
+
+/* the key rack (signature) */
+.desk{position:relative;background:linear-gradient(170deg,#EFE6D3,var(--desk));border:1px solid var(--rule);border-radius:12px;padding:26px 26px 20px;
+  box-shadow:0 40px 70px -40px rgba(31,27,22,.55),0 2px 0 #fff inset}
+.keybox{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border:2px solid var(--ink);border-radius:8px;padding:14px 16px;margin-bottom:20px;position:relative}
+.keybox .lbl{font:italic 600 22px/1.1 var(--font-display)}
+.keybox .lbl small{display:block;font:500 12px/1.4 var(--font-body);font-style:normal;color:var(--muted);letter-spacing:.04em;margin-top:3px}
+.stamp{display:inline-block;font:700 12.5px/1 var(--font-body);letter-spacing:.17em;text-transform:uppercase;border:2px solid currentColor;border-radius:3px;padding:7px 10px 6px;transform:rotate(var(--stamp-tilt));white-space:nowrap;
+  -webkit-mask:radial-gradient(circle at 30% 40%,#000 60%,rgba(0,0,0,.82) 61%);mask:radial-gradient(circle at 30% 40%,#000 60%,rgba(0,0,0,.82) 61%)}
+.stamp.sealed{color:var(--after)}.stamp.void{color:var(--void);background:rgba(251,248,241,.92)}
+.rack{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hole{position:relative;aspect-ratio:1/0.92;background:var(--hole);border-radius:5px;box-shadow:inset 0 7px 12px rgba(31,27,22,.28),inset 0 -1px 0 rgba(255,255,255,.4);display:flex;justify-content:center;overflow:hidden}
+.hole .no{position:absolute;left:8px;bottom:6px;font:600 10px/1 var(--font-data);color:rgba(31,27,22,.45);letter-spacing:.06em}
+.hook{position:absolute;top:9%;width:8px;height:8px;border-radius:50%;background:#7A6A4C;box-shadow:0 1px 0 rgba(255,255,255,.4)}
+.fob{position:absolute;top:13%;width:44%;height:72%;border-radius:var(--radius-fob);transform-origin:50% 4%;
+  background:radial-gradient(circle at 34% 28%,#E2C27E 0,var(--brass) 52%,#77561A 100%);box-shadow:0 7px 10px -3px rgba(31,27,22,.45),inset 0 -3px 6px rgba(60,40,10,.35);
+  display:grid;place-items:center;color:#2A1F0C;font:italic 700 clamp(18px,2vw,26px)/1 var(--font-display)}
+.fob::before{content:"";position:absolute;top:7%;width:22%;aspect-ratio:1;border-radius:50%;background:var(--desk);box-shadow:inset 0 1px 2px rgba(0,0,0,.45)}
+.fob span{margin-top:18%}
+.hole.out .fob{opacity:0;transform:translateY(-120%) rotate(-9deg)}
+.hole .stamp{position:absolute;left:50%;bottom:16%;translate:-50% 0;font-size:10.5px;padding:5px 7px 4px;letter-spacing:.12em}
+.hole:not(.out) .stamp{display:none}
+.rack-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 16px;margin-top:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted);margin:0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.replay{min-height:44px;font:600 14px var(--font-body);color:var(--ink);background:transparent;border:1px solid var(--muted);border-radius:var(--radius);padding:0 14px;cursor:pointer;transition:background .16s ease,border-color .16s ease}
+.replay:hover{background:var(--card);border-color:var(--ink)}
+.illus{font-size:12.5px;color:var(--muted);margin:10px 0 0}
+
+/* load sequence: from a visible final state; JS arms, plays, then settles */
+@media (prefers-reduced-motion:no-preference){
+  .js .armed h1 .ln{animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
+  .js .armed h1 .ln:nth-child(2){animation-delay:.12s}.js .armed h1 .ln:nth-child(3){animation-delay:.24s}
+  .js .armed .sub,.js .armed .cta{animation:rise .7s .38s cubic-bezier(.2,.7,.2,1) both}
+  .js .armed .fob{animation:swing 1.1s cubic-bezier(.3,.6,.3,1) both}
+  .js .armed .hole:nth-child(3n+2) .fob{animation-delay:.08s}.js .armed .hole:nth-child(3n) .fob{animation-delay:.16s}
+  .js .armed .hole.out .fob{animation:checkout 1.25s 1.15s cubic-bezier(.45,0,.2,1) both}
+  .js .armed .hole.out .stamp{animation:land .38s 2.2s cubic-bezier(.3,1.7,.5,1) both}
+}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes swing{0%{transform:rotate(7deg)}45%{transform:rotate(-3.5deg)}75%{transform:rotate(1.2deg)}100%{transform:rotate(0)}}
+@keyframes checkout{0%{opacity:1;transform:none}25%{opacity:1;transform:translateY(-12%) rotate(4deg)}100%{opacity:0;transform:translateY(-120%) rotate(-9deg)}}
+@keyframes land{0%{opacity:0;transform:scale(1.7) rotate(var(--stamp-tilt))}100%{opacity:1;transform:scale(1) rotate(var(--stamp-tilt))}}
+h1 .ln{display:inline}
+
+/* receipts band */
+.receipts{background:var(--card);border-bottom:1px solid var(--rule)}
+.receipts .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding-top:8px;padding-bottom:8px}
+.rc{padding:30px 22px 26px;border-left:1px solid var(--rule)}
+.rc:first-child{border-left:0;padding-left:0}
+.rc .n{font:500 clamp(46px,4.6vw,64px)/1 var(--font-display);font-variant-numeric:lining-nums tabular-nums;display:flex;align-items:baseline;gap:6px}
+.rc .n small{font:italic 600 .42em var(--font-display);color:var(--muted)}
+.rc .l{font-weight:600;margin:12px 0 6px;line-height:1.35}
+.rc .p{font:12px/1.5 var(--font-data);color:var(--muted);word-break:break-word}
+
+/* sections */
+section.band{padding:96px 0}
+.kicker{font:600 12px/1 var(--font-body);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
+h2{font:500 clamp(34px,3.7vw,52px)/1.08 var(--font-display);letter-spacing:-.01em;margin:0 0 18px;text-wrap:balance}
+h2 em{font-style:italic;font-weight:600}
+.lede{font-size:19px;color:var(--ink-2);max-width:36em;margin:0 0 40px}
+
+/* the register: four moves */
+.register{border-top:2px solid var(--ink)}
+.entry{display:grid;grid-template-columns:76px minmax(0,1fr) minmax(0,2.1fr) minmax(0,1.1fr);gap:24px;padding:24px 0;border-bottom:1px solid var(--rule);align-items:baseline;transition:background .2s ease}
+.entry:hover{background:linear-gradient(90deg,rgba(167,123,44,.08),transparent 70%)}
+.entry .num{font:italic 600 40px/1 var(--font-display);color:var(--brass)}
+.entry h3{font:600 24px/1.2 var(--font-display);margin:0}
+.entry p{margin:0;max-width:40em}
+.entry .tag{font:12.5px/1.7 var(--font-data);color:var(--muted)}
+.entry .tag span{display:inline-block;border:1px solid var(--rule);border-radius:4px;padding:0 6px;margin:0 4px 4px 0;background:var(--card)}
+.entry p small{display:block;color:var(--muted);font-size:14px;margin-top:6px}
+
+/* demo pair */
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px;align-items:start}
+.seat{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:24px;box-shadow:0 24px 50px -36px rgba(31,27,22,.5)}
+.seat-head{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.seat-fob{flex:none;width:46px;height:68px;border-radius:999px;background:radial-gradient(circle at 34% 28%,#E2C27E 0,var(--brass) 52%,#77561A 100%);display:grid;place-items:center;font:italic 700 20px var(--font-display);color:#2A1F0C;position:relative;box-shadow:0 6px 10px -4px rgba(31,27,22,.5)}
+.seat-fob::before{content:"";position:absolute;top:6px;width:10px;height:10px;border-radius:50%;background:var(--card);box-shadow:inset 0 1px 2px rgba(0,0,0,.45)}
+.seat-fob span{margin-top:12px}
+.seat-head b{font:600 22px/1.2 var(--font-display);display:block}
+.seat-head small{color:var(--muted);font-size:14px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);margin-bottom:12px}
+.tabs button{min-height:44px;padding:0 14px;font:600 14px var(--font-body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;transition:color .15s ease,border-color .15s ease}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.seat pre{margin:0;background:var(--bg);border:1px solid var(--rule);border-radius:var(--radius);padding:14px;font-size:13px;line-height:1.6;overflow-x:auto;white-space:pre;min-height:150px}
+.seat .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.seat .row small{color:var(--muted);font-size:13px;max-width:30em}
+.copy{min-height:44px;padding:0 16px;font:600 14px var(--font-body);border:1.5px solid var(--ink);background:var(--ink);color:var(--card);border-radius:var(--radius);cursor:pointer;transition:background .15s ease,transform .15s ease}
+.copy:hover{background:var(--after);border-color:var(--after);transform:translateY(-1px)}
+.term{background:var(--paper-dark);color:#EDE5D4;border-radius:12px;overflow:hidden;box-shadow:0 30px 60px -36px rgba(31,27,22,.8)}
+.term-bar{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid #3A332A;font:12px var(--font-data);color:#B8AD98}
+.term pre{margin:0;padding:18px 18px 8px;font:13.5px/1.75 var(--font-data);white-space:pre;overflow-x:auto}
+.term .c{color:#E2C27E}.term .k{color:#B8AD98}.term .ok{color:#7FC5A7}
+.term .line{display:block}
+.js .term.armed .line{opacity:0}
+.js .term.armed .line.on{opacity:1;transition:opacity .25s ease}
+.term-note{margin:0;padding:10px 18px 16px;font-size:13px;color:#B8AD98;border-top:1px dashed #3A332A}
+
+/* honest band */
+.honest{background:var(--paper-dark);color:var(--card);position:relative;overflow:hidden}
+.honest::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 35px,rgba(226,194,126,.06) 35px 36px)}
+.honest .wrap{position:relative;z-index:1}
+.honest .kicker{color:#B8AD98}
+.honest .lede{color:#D6CCB8}
+.limits{list-style:none;margin:0;padding:0;border-top:1px solid #4A4236}
+.limits li{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:22px 0;border-bottom:1px solid #4A4236;align-items:baseline}
+.limits .stamp{color:#E9A79C;justify-self:start}
+.limits .stamp.g{color:#9BD3B9}
+.limits q{font:italic 500 clamp(20px,2vw,26px)/1.4 var(--font-display);quotes:"\201C" "\201D"}
+.limits cite{display:block;font:normal 12.5px/1.5 var(--font-data);color:#B8AD98;margin-top:8px}
+.limits p{margin:0;color:#E6DDCB;max-width:44em}
+
+/* register (traction) */
+.ledger-card{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:center}
+.cols{border:1px solid var(--rule);border-radius:10px;background:var(--card);overflow:hidden}
+.cols .hd,.cols .em{display:grid;grid-template-columns:.6fr 1.3fr 1fr 1fr;gap:10px;padding:12px 16px;font-size:13px}
+.cols .hd{font:600 11.5px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:2px solid var(--ink)}
+.cols .em{border-bottom:1px solid var(--rule);color:var(--muted);font-family:var(--font-data)}
+.cols .em:last-child{border-bottom:0}
+.cols .blank{padding:16px;font-size:14px;color:var(--muted);border-top:1px dashed var(--rule)}
+
+/* final CTA */
+.final{background:radial-gradient(ellipse 60% 80% at 50% 0%,rgba(167,123,44,.22),transparent 70%),var(--desk);border-top:1px solid var(--rule)}
+.doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:8px}
+.door{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:28px}
+.door h3{font:600 28px/1.15 var(--font-display);margin:0 0 10px}
+.door p{margin:0 0 18px;color:var(--ink-2)}
+.door ol{margin:0 0 20px;padding-left:22px;color:var(--ink-2)}
+.door ol li{margin-bottom:6px}
+
+/* faq */
+.faq{max-width:860px}
+.faq details{border-bottom:1px solid var(--rule)}
+.faq details:first-of-type{border-top:2px solid var(--ink)}
+.faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:20px 0;font:600 21px/1.3 var(--font-display);min-height:44px;transition:color .15s ease}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:hover{color:var(--after)}
+.faq summary::after{content:"+";font:400 28px/1 var(--font-display);color:var(--brass);transition:transform .2s ease}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0 0 20px;max-width:44em;color:var(--ink-2)}
+
+.ttl{display:flex;flex-direction:column;gap:8px}
+.vig{width:72px;height:48px}
+.before-after{margin:0 0 36px;max-width:760px}
+.before-after svg{width:100%;height:auto;display:block}
+.shot{margin:0;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px;box-shadow:0 30px 60px -40px rgba(31,27,22,.6)}
+.shot img{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--rule)}
+.shot figcaption{font-size:13px;color:var(--muted);padding:10px 4px 2px}
+footer.foot{border-top:1px solid var(--rule);padding:28px 0 40px;font-size:14px;color:var(--muted)}
+footer.foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px}
+footer.foot nav{display:flex;flex-wrap:wrap;gap:4px 16px}
+footer.foot a{min-height:44px;display:inline-flex;align-items:center}
+footer.foot a:hover{color:var(--ink)}
+
+@media (max-width:1080px){
+  .hero .wrap{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:36px;padding-bottom:44px}
+  .hero-copy{display:contents}
+  .hero .eyebrow{order:1;margin:0}.hero h1{order:2;margin:0}.hero .cta{order:3}.desk{order:4}.hero .sub{order:5;margin:0}
+  .receipts .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rc:nth-child(3){border-left:0;padding-left:0}
+  .rc:nth-child(n+3){border-top:1px solid var(--rule)}
+  .pair,.ledger-card{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:760px){
+  .wrap{padding:0 18px}
+  header.top nav a:not(.pill){display:none}
+  section.band{padding:64px 0}
+  .desk{padding:14px 14px 12px}
+  .keybox{padding:10px 12px;margin-bottom:12px}.keybox .lbl{font-size:20px}.keybox .lbl small{display:none}
+  .keybox .stamp{font-size:10.5px;padding:5px 7px 4px;letter-spacing:.12em}
+  .rack{gap:8px}.hole{aspect-ratio:1/0.82}
+  .hole .stamp{font-size:8.5px;letter-spacing:.07em;padding:4px 5px 3px}.hole.out .no{display:none}
+  .eyebrow .who{display:none}
+  .slip{font-size:13px}
+  .hole:nth-child(n+7){display:none}
+  .entry{grid-template-columns:48px minmax(0,1fr);gap:8px 14px;padding:20px 0}
+  .entry .num{font-size:30px;grid-row:span 3}
+  .ttl{flex-direction:row;align-items:center;gap:12px}.vig{width:54px;height:36px}
+  .entry p,.entry .tag{grid-column:2}
+  .limits li{grid-template-columns:minmax(0,1fr);gap:12px}
+  .doors{grid-template-columns:minmax(0,1fr)}
+  .cols .hd,.cols .em{grid-template-columns:.5fr 1.2fr 1fr;}
+  .cols .hd span:nth-child(4),.cols .em span:nth-child(4){display:none}
+  .rc{padding:22px 12px 20px}
+  .rc:nth-child(odd){padding-left:0}
+  .slip .wrap{align-items:flex-start}
+  .slip .dot{margin-top:5px}
+}
+@media print{.slip,.replay,.copy{display:none}.honest,.term{background:#fff;color:#000}*{animation:none!important;transition:none!important}}
+.settled *{animation:none!important}
+</style>
+</head>
+<body>
+<div class="slip" id="status" data-live="unknown" role="status">
+  <div class="wrap"><span class="dot" aria-hidden="true"></span><span id="status-text"><strong>Terminal 3 testnet.</strong> Sign-in opens once this deployment has its Terminal 3 developer key; live status: <a href="/api/config">/api/config</a>.</span></div>
+</div>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Keypool home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="3" width="24" height="10" rx="2" fill="none" stroke="#1F1B16" stroke-width="2.4"/><ellipse cx="11" cy="22" rx="4.6" ry="7" fill="#A77B2C"/><ellipse cx="21" cy="22" rx="4.6" ry="7" fill="#A77B2C" opacity=".45"/><circle cx="11" cy="17.6" r="1.4" fill="#F4EFE4"/><circle cx="21" cy="17.6" r="1.4" fill="#F4EFE4"/></svg>
+      Keypool
+    </a>
+    <nav aria-label="Main">
+      <a href="#desk">How it works</a>
+      <a href="/traction">Traction</a>
+      <a href="/judge">For judges</a>
+      <a href="#faq">FAQ</a>
+      <a class="pill" href="/pool/new">Create a pool</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero" id="top">
+  <div class="wrap armed" id="hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="who">For team leads, TAs and hackathon tables · </span><b>Terminal 3 testnet</b></p>
+      <h1><span class="ln">Your team's API key</span> <span class="ln">finally <em>leaves the</em></span> <span class="ln"><em>group chat.</em></span></h1>
+      <p class="sub">Paste it once. Keypool seals it in a Terminal 3 contract and hands out seats: up to <b>60</b> per pool, each with its own email sign-in, its own seat key and a daily cap. Check one person out and the key stays sealed.</p>
+      <div class="cta">
+        <a class="btn" href="/pool/new">Create a pool</a>
+        <a class="btn alt" href="#members">I have an invite</a>
+        <span class="note">No wallet. Members sign in with an email code.</span>
+      </div>
+    </div>
+    <figure class="desk" aria-labelledby="rack-cap" style="margin:0">
+      <div class="keybox">
+        <span class="lbl">The key<small>one upstream key, in a contract-only map</small></span>
+        <span class="stamp sealed">Sealed · T3 testnet</span>
+      </div>
+      <div class="rack" id="rack">
+        <div class="hole"><i class="hook"></i><div class="fob"><span>01</span></div><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>02</span></div><span class="no">SEAT</span></div>
+        <div class="hole out"><i class="hook"></i><div class="fob"><span>03</span></div><span class="stamp void">Checked out</span><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>04</span></div><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>05</span></div><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>06</span></div><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>07</span></div><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>08</span></div><span class="no">SEAT</span></div>
+        <div class="hole"><i class="hook"></i><div class="fob"><span>09</span></div><span class="no">SEAT</span></div>
+      </div>
+      <div class="rack-foot">
+        <ul class="legend" aria-label="States">
+          <li><i style="background:var(--before)"></i>exposed: pasted in a chat</li>
+          <li><i style="background:var(--after)"></i>sealed: in the contract</li>
+          <li><i style="background:var(--void)"></i>checked out</li>
+        </ul>
+        <button class="replay" id="replay" type="button">Check out 03 again</button>
+      </div>
+      <figcaption class="illus" id="rack-cap">Illustration of the mechanism, not live data. Seat 03 is checked out; the seal on the key does not move, because the key did not change.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="receipts" aria-label="Receipts">
+  <div class="wrap">
+    <div class="rc"><div class="n"><span class="count" data-to="134">134</span></div><p class="l">tests passing: contract 66, T3 layer 12, server 49, web 7</p><p class="p">README.md · run in CI on every push</p></div>
+    <div class="rc"><div class="n"><span class="count" data-to="268">268</span><small>ms</small></div><p class="l">Terminal 3 testnet handshake, trust anchor checked</p><p class="p">evidence/spike-handshake.json</p></div>
+    <div class="rc"><div class="n"><span class="count" data-to="60">60</span></div><p class="l">seats per pool, at most</p><p class="p">contract/src/enroll.rs · MAX_POOL_SEATS</p></div>
+    <div class="rc"><div class="n"><span>0</span></div><p class="l">contract functions that return the key</p><p class="p">contract/src/tests.rs · export-list test</p></div>
+  </div>
+</section>
+
+<section class="band" id="desk">
+  <div class="wrap">
+    <p class="kicker">The desk</p>
+    <h2>One key behind the desk. <em>A seat for everyone.</em></h2>
+    <p class="lede">A hotel never re-keys the room when one guest leaves; it cancels that guest's card. Keypool runs the same desk for an API key, on Terminal 3.</p>
+<figure class="before-after" aria-label="Before and after: the key pasted in a chat, then sealed in the contract">
+      <svg viewBox="0 0 720 150" role="img" aria-labelledby="ba-t"><title id="ba-t">Before: the key sits in a group chat for everyone. After: it is sealed in the contract, and each person holds a seat fob.</title>
+        <rect x="8" y="18" width="250" height="78" rx="16" fill="#FBF8F1" stroke="#D9CFBD" stroke-width="1.5"/><path d="M36 96l-8 22 26-22" fill="#FBF8F1" stroke="#D9CFBD" stroke-width="1.5"/><path d="M30 96h26" stroke="#FBF8F1" stroke-width="3"/>
+        <text x="28" y="48" font-family="Instrument Sans,Arial,sans-serif" font-size="15" fill="#6B6355">your team's group chat</text>
+        <text x="28" y="76" font-family="IBM Plex Mono,monospace" font-size="17" fill="#C2410C">sk-••••••••••••••••</text>
+        <g transform="rotate(-4 200 128)"><rect x="150" y="112" width="104" height="28" rx="3" fill="none" stroke="#C2410C" stroke-width="2"/><text x="202" y="131" text-anchor="middle" font-family="Instrument Sans,Arial,sans-serif" font-weight="700" font-size="13" letter-spacing="2.4" fill="#C2410C">EXPOSED</text></g>
+        <path d="M290 62h120" stroke="#1F1B16" stroke-width="2" stroke-dasharray="6 6"/><path d="M402 54l10 8-10 8" fill="none" stroke="#1F1B16" stroke-width="2"/>
+        <text x="350" y="46" text-anchor="middle" font-family="Bodoni Moda,Georgia,serif" font-style="italic" font-size="17" fill="#6B6355">paste once</text>
+        <rect x="440" y="18" width="270" height="56" rx="8" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/>
+        <text x="460" y="53" font-family="Bodoni Moda,Georgia,serif" font-style="italic" font-weight="600" font-size="22" fill="#1F1B16">The key</text>
+        <g transform="rotate(-4 640 46)"><rect x="586" y="32" width="104" height="28" rx="3" fill="none" stroke="#1E5B47" stroke-width="2"/><text x="638" y="51" text-anchor="middle" font-family="Instrument Sans,Arial,sans-serif" font-weight="700" font-size="13" letter-spacing="2.4" fill="#1E5B47">SEALED</text></g>
+        <g fill="#A77B2C"><ellipse cx="478" cy="114" rx="12" ry="19"/><ellipse cx="522" cy="114" rx="12" ry="19"/><ellipse cx="566" cy="114" rx="12" ry="19"/><ellipse cx="610" cy="114" rx="12" ry="19"/><ellipse cx="654" cy="114" rx="12" ry="19"/></g>
+        <g fill="#E9DFCB"><circle cx="478" cy="101" r="3"/><circle cx="522" cy="101" r="3"/><circle cx="566" cy="101" r="3"/><circle cx="610" cy="101" r="3"/><circle cx="654" cy="101" r="3"/></g>
+      </svg>
+    </figure>
+    <div class="register">
+      <div class="entry"><span class="num">01</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="14" y="20" width="52" height="34" rx="4" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/><path d="M14 30h52" stroke="#1F1B16" stroke-width="1.5"/><circle cx="40" cy="42" r="7" fill="#1E5B47"/><path d="M37 42l2 2 4-4" stroke="#FBF8F1" stroke-width="1.6" fill="none"/><path d="M72 10c8 0 12 6 8 12" stroke="#6B6355" stroke-width="1.5" fill="none" stroke-dasharray="3 3"/><path d="M78 24l2-3 3 2" stroke="#6B6355" stroke-width="1.5" fill="none"/><rect x="66" y="4" width="22" height="9" rx="2" fill="none" stroke="#A77B2C" stroke-width="1.8"/></svg><h3>Seal</h3></div><p>The owner signs in with an email code and pastes the key once. It travels from their browser, inside an encrypted Terminal 3 session, into a contract-only map.</p><span class="tag"><span>tenant.maps.create</span><span>authenticate</span></span></div>
+      <div class="entry"><span class="num">02</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="8" y="16" width="46" height="32" rx="3" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/><path d="M8 18l23 16 23-16" fill="none" stroke="#1F1B16" stroke-width="1.6"/><ellipse cx="74" cy="34" rx="11" ry="17" fill="#A77B2C"/><circle cx="74" cy="22" r="3" fill="#F4EFE4"/><path d="M58 32h6" stroke="#6B6355" stroke-width="1.6" stroke-dasharray="2 2"/></svg><h3>Seat</h3></div><p>The owner shares one invite link. Each member signs in with an email code, no wallet, and gets their own Terminal 3 agent, funded with test credits, and a seat key.</p><span class="tag"><span>createAgent</span><span>fundAgent</span><span>addDelegationGrants</span></span></div>
+      <div class="entry"><span class="num">03</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><path d="M6 32h22" stroke="#1F1B16" stroke-width="2"/><path d="M24 27l5 5-5 5" fill="none" stroke="#1F1B16" stroke-width="2"/><path d="M34 46a14 14 0 0 1 28 0" fill="none" stroke="#6B6355" stroke-width="2"/><path d="M48 46l7-9" stroke="#A77B2C" stroke-width="2.4" stroke-linecap="round"/><circle cx="48" cy="46" r="2.6" fill="#1F1B16"/><path d="M66 32h22" stroke="#1F1B16" stroke-width="2"/><path d="M84 27l5 5-5 5" fill="none" stroke="#1F1B16" stroke-width="2"/></svg><h3>Call</h3></div><p>Members point curl or a Chat Completions client at the pool's base URL. The contract checks the seat's daily cap and the pool's monthly cap, then makes the one upstream call.</p><span class="tag"><span>invoke</span><span>WIT http</span><span>kv-store</span></span></div>
+      <div class="entry"><span class="num">04</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="20" y="6" width="44" height="52" rx="4" fill="#D3C5AA"/><circle cx="42" cy="14" r="2.6" fill="#7A6A4C"/><g transform="rotate(-4 46 40)"><rect x="18" y="33" width="56" height="14" rx="2" fill="#FBF8F1" stroke="#8E2A1E" stroke-width="2"/><path d="M24 40h44" stroke="#8E2A1E" stroke-width="2" stroke-dasharray="5 3"/></g></svg><h3>Check out</h3></div><p>Revoking a member marks the seat in the contract, then deletes their agent. It is designed to stop them at their next call, and the sealed key does not change.<small>Tested offline against an in-memory host; not yet run on testnet.</small></p><span class="tag"><span>deleteAgent</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="members" style="padding-top:0">
+  <div class="wrap">
+    <p class="kicker">Member side</p>
+    <h2>Two lines on the laptop <em>where they code.</em></h2>
+    <p class="lede">A member never sees the provider key. They get a seat card with a base URL and their own seat key, and paste one of these.</p>
+    <div class="pair">
+      <div class="seat">
+        <div class="seat-head"><div class="seat-fob" aria-hidden="true"><span>04</span></div><div><b>Your seat</b><small>what a member pastes; placeholders stand in for the pool id and seat key</small></div></div>
+        <div class="tabs" role="tablist" aria-label="Snippet">
+          <button role="tab" id="tab-curl" aria-selected="true" aria-controls="snip" data-tab="curl">curl</button>
+          <button role="tab" id="tab-python" aria-selected="false" aria-controls="snip" data-tab="python" tabindex="-1">Python</button>
+          <button role="tab" id="tab-env" aria-selected="false" aria-controls="snip" data-tab="env" tabindex="-1">.env</button>
+        </div>
+<pre id="snip" role="tabpanel" aria-labelledby="tab-curl" tabindex="0">curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \
+  -H "Authorization: Bearer YOUR_SEAT_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}'</pre>
+        <div class="row"><small>Text only and not streamed: a reply comes back whole, within 30 s.</small><button class="copy" id="copy" type="button">Copy</button></div>
+      </div>
+      <div class="term" id="term">
+        <div class="term-bar"><span>what Terminal 3 testnet answered</span><span>2026-11-13 16:55 UTC</span></div>
+<pre><span class="line"><span class="c">$</span> npm run spike -- handshake</span><span class="line"><span class="k">env           </span>testnet</span><span class="line"><span class="k">node          </span>cn-api.sg.testnet.t3n.terminal3.io</span><span class="line"><span class="k">trust anchor  </span>unsafe: false · 3 expected peer ids</span><span class="line"><span class="k">load_wasm     </span>   28 ms</span><span class="line"><span class="k">trust_anchor  </span>  331 ms</span><span class="line"><span class="k">handshake     </span>  268 ms</span><span class="line"><span class="k">result        </span><span class="ok">ok</span> · sdk 5.32.0</span></pre>
+        <p class="term-note">Re-set from <span class="mono">evidence/spike-handshake.json</span> (our layout, its values). This is the only testnet run so far: the member call above has not run on testnet yet.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band honest" id="limits">
+  <div class="wrap">
+    <p class="kicker">Limits</p>
+    <h2>Honest by design.</h2>
+    <p class="lede">These lines are copied from the README's limits, and the product pages say the same.</p>
+    <ul class="limits">
+      <li><span class="stamp">Verified email</span><div><q>An email code proves control of an inbox only.</q><cite>README · Honest limits</cite></div></li>
+      <li><span class="stamp">Not streamed</span><div><q>A reply is returned whole, within T3's 30 s egress bound</q><cite>README · Honest limits</cite></div></li>
+      <li><span class="stamp">Soft caps</span><div><q>Caps are soft under parallel calls. Counters settle after the reply.</q><cite>README · Honest limits · so owners should also set a spend limit at their provider</cite></div></li>
+      <li><span class="stamp g">Who can read it</span><div><p>Members never see the key, and Keypool's web server never receives it in the clear. Keypool's own Terminal 3 tenant account administers the contract-only map, so it could read or replace the entry: owners trust Keypool's published contract, its tenant account and Terminal 3's enclave.</p></div></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="register">
+  <div class="wrap ledger-card">
+    <div>
+      <p class="kicker">The register</p>
+      <h2>Usage is counted from <em>signed reports,</em> not from us.</h2>
+      <p class="lede" style="margin-bottom:24px">The traction page counts external members (registered, active, repeat) from files a daily snapshot commits to the repo, each holding Terminal 3's signed usage report with emails redacted. Team and test accounts are counted apart. Today it is empty: no snapshot has run, and nothing on it is simulated.</p>
+      <a class="btn alt" href="/traction">Open the traction page</a>
+    </div>
+    <figure class="shot">
+      <img src="/landing/traction-2026-11-14.webp" width="1000" height="645" loading="lazy" decoding="async" alt="The live traction page on 2026-11-14: no evidence recorded yet, four counters showing dashes, and an empty signed-reports table.">
+      <figcaption>The live <a href="/traction">/traction</a> page, captured 2026-11-14. A dash means "not measured", not zero.</figcaption>
+    </figure>
+</div>
+  </div>
+</section>
+
+<section class="band final" id="start">
+  <div class="wrap">
+    <h2>Open the desk.</h2>
+    <div class="doors">
+      <div class="door">
+        <h3>You hold the key</h3>
+        <p>A team lead, a TA, the person at the hackathon table who pays for the API.</p>
+        <ol><li>Sign in with your email code.</li><li>Paste the key once, set a daily cap per seat.</li><li>Share one invite link in your group chat.</li></ol>
+        <a class="btn" href="/pool/new">Create a pool</a>
+      </div>
+      <div class="door">
+        <h3>You have an invite</h3>
+        <p>Open the link on the laptop where you code; the invite works on a phone too, but the seat key belongs on the laptop.</p>
+        <ol><li>Sign in with the email code.</li><li>Copy the base URL and your seat key.</li><li>Call it from curl or your Chat Completions client.</li></ol>
+        <a class="btn alt" href="#faq">Questions first</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="faq">
+  <div class="wrap">
+    <h2>Questions at the desk</h2>
+    <div class="faq">
+      <details><summary>Can my members see the key?</summary><p>No. A member holds a seat key, which reaches only their own capped seat. The provider key stays in the contract-only map, and the contract makes the upstream call.</p></details>
+      <details><summary>Does the key pass through Keypool's server?</summary><p>Not in the clear. Terminal 3 testnet only accepts browsers from its own site, so this site relays your Terminal 3 session; the session is encrypted end to end by the Terminal 3 SDK, so the relay carries ciphertext. Seat keys do pass through our proxy on every call, and they never include the provider key.</p></details>
+      <details><summary>Is it live?</summary><p>It runs on Terminal 3 testnet with test credits. Sign-in stays switched off until this deployment has its Terminal 3 developer key; the strip at the top of this page reads the live status.</p></details>
+      <details><summary>Which clients work?</summary><p>curl and clients that let you set a base URL for the Chat Completions API; the seat card gives curl, Python and .env snippets. Text only: tool and function calls are refused, and replies are not streamed.</p></details>
+      <details><summary>What happens when I check someone out?</summary><p>The contract marks their seat revoked and their Terminal 3 agent is deleted, so their next call is refused. The key does not change, so nobody else needs a new one. This is tested offline; it has not run on testnet yet.</p></details>
+      <details><summary>Am I allowed to share my key?</summary><p>That depends on your provider's terms, and the owner answers to them: creating a pool asks you to tick a box saying so. Keypool does not make sharing allowed.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Keypool · Terminal 3 <strong>testnet</strong> · sign-in proves a verified email, not a unique person · MIT</span>
+    <nav aria-label="Footer"><a href="/traction">Traction</a><a href="/judge">For judges</a><a href="https://github.com/edycutjong/keypool">Source</a><a href="#top">Back to top</a></nav>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var hero = document.getElementById("hero");
+  function settle(){ hero.classList.remove("armed"); hero.classList.add("settled"); }
+  if (reduce) settle(); else setTimeout(settle, 3000);
+  document.getElementById("replay").addEventListener("click", function(){
+    hero.classList.remove("settled","armed"); void hero.offsetWidth; hero.classList.add("armed");
+    clearTimeout(hero._t); hero._t = setTimeout(settle, reduce ? 0 : 3000);
+  });
+
+  // live status from /api/config
+  var slip = document.getElementById("status"), st = document.getElementById("status-text");
+  fetch("/api/config", {cache:"no-store"}).then(function(r){ return r.json(); }).then(function(c){
+    if (c.configured === true) { slip.dataset.live = "true"; st.innerHTML = "<strong>Live on Terminal 3 testnet.</strong> Sign-in is open. Credits are test credits."; }
+    else if (c.configured === false) { slip.dataset.live = "false"; st.innerHTML = "<strong>Not live yet.</strong> No Terminal 3 developer key on this deployment, so sign-in, pools and seats are off. Nobody has used it yet."; }
+  }).catch(function(){});
+
+  // count-ups (final values are already in the markup)
+  var counts = [].slice.call(document.querySelectorAll(".count"));
+  function run(el){ var to = +el.dataset.to, t0 = performance.now(), d = 900;
+    (function f(t){ var k = Math.min(1,(t-t0)/d), e = 1-Math.pow(1-k,3); el.textContent = Math.round(to*e); if (k<1) requestAnimationFrame(f); else el.textContent = to; })(t0); }
+  if (!reduce && "IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting){ run(e.target); io.unobserve(e.target); } }); }, {threshold:.6});
+    counts.forEach(function(c){ io.observe(c); });
+  }
+
+  // terminal replay: the lines are visible by default; they are hidden only as the terminal approaches
+  // the viewport (so captures, print and no-JS show the full record), then stamp in once at 35% visible.
+  var term = document.getElementById("term"), lines = [].slice.call(term.querySelectorAll(".line")), played = false;
+  function showAll(){ lines.forEach(function(l){ l.classList.add("on"); }); term.classList.remove("armed"); }
+  if (!reduce && "IntersectionObserver" in window) {
+    var near = new IntersectionObserver(function(es){ if (es[0].isIntersecting && !played && es[0].intersectionRatio < .05){
+        near.disconnect(); lines.forEach(function(l,i){ if (i) l.classList.remove("on"); else l.classList.add("on"); }); term.classList.add("armed"); } else if (es[0].intersectionRatio >= .05) near.disconnect(); },
+      {rootMargin:"0px 0px 160px 0px", threshold:[0,.05]});
+    var play = new IntersectionObserver(function(es){ if (!es[0].isIntersecting || played) return; played = true; play.disconnect();
+        if (!term.classList.contains("armed")) return;
+        lines.forEach(function(l,i){ setTimeout(function(){ l.classList.add("on"); if (i===lines.length-1) setTimeout(showAll,300); }, i*260); }); }, {threshold:.35});
+    near.observe(term); play.observe(term);
+  }
+
+  // seat card tabs + copy
+  var S = {
+    curl: 'curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \\\n  -H "Authorization: Bearer YOUR_SEAT_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}\'',
+    python: 'from openai import OpenAI\nclient = OpenAI(base_url="https://keypool.vercel.app/p/POOL_ID/v1", api_key="YOUR_SEAT_KEY")\nr = client.chat.completions.create(model="MODEL", messages=[{"role": "user", "content": "Say hello"}])\nprint(r.choices[0].message.content)',
+    env: 'OPENAI_BASE_URL=https://keypool.vercel.app/p/POOL_ID/v1\nOPENAI_API_KEY=YOUR_SEAT_KEY'
+  };
+  var snip = document.getElementById("snip"), tabs = [].slice.call(document.querySelectorAll(".tabs button"));
+  function pick(b, focus){ tabs.forEach(function(x){ var on = x===b; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });
+    snip.textContent = S[b.dataset.tab]; snip.setAttribute("aria-labelledby", b.id); if (focus) b.focus(); }
+  tabs.forEach(function(b,i){ b.addEventListener("click", function(){ pick(b); });
+    b.addEventListener("keydown", function(e){ var j = e.key==="ArrowRight" ? i+1 : e.key==="ArrowLeft" ? i-1 : null; if (j===null) return; e.preventDefault(); pick(tabs[(j+tabs.length)%tabs.length], true); }); });
+  var copy = document.getElementById("copy");
+  copy.addEventListener("click", function(){ if (!navigator.clipboard) return; navigator.clipboard.writeText(snip.textContent).then(function(){ copy.textContent = "Copied"; setTimeout(function(){ copy.textContent = "Copy"; }, 1500); }, function(){}); });
+})();
+</script>
+</body>
+</html>

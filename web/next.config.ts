@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: { "/traction": ["../evidence/**/*"], "/judge": ["../evidence/**/*"] },
   turbopack: { root },
   poweredByHeader: false,
+  // The landing page is one static file (public/landing/index.html); "/" serves it before the app routes.
+  async rewrites() {
+    return { beforeFiles: [{ source: "/", destination: "/landing/index.html" }], afterFiles: [], fallback: [] };
+  },
   async headers() {
     const csp = ["default-src 'self'", "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'", "object-src 'none'"].join("; ");
     return [{ source: "/:path*", headers: [
