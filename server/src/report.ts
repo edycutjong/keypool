@@ -74,45 +74,72 @@ export function summarise(seats: readonly SeatRow[], internal: readonly string[]
 
 // The public report must not turn every request into an admin contract call or a T3 report fetch:
 // per contract port (so two routers never share data), seat-export is cached 60 s and usage
-// evidence per minute-rounded window (the last 16 windows).
+// evidence per window (the last 16 windows). Concurrent misses share one in-flight fetch, custom
+// windows snap to whole UTC days, and at most 6 uncached T3 report fetches run per minute per
+// instance; past that the reply says "busy" instead of fetching (a2a r03: anonymous callers could
+// otherwise force fresh authenticated T3 reads with every new window).
+type UsageResult = UsageEvidence | { error: string };
 interface Cache {
   exp?: { at: number; v: { seats: SeatRow[]; version: string } };
-  usage: Map<string, { at: number; v: UsageEvidence | { error: string } }>;
+  expPending?: Promise<{ seats: SeatRow[]; version: string }>;
+  usage: Map<string, { at: number; v: UsageResult }>;
+  pending: Map<string, Promise<UsageResult>>;
+  fetches: number[];
 }
 const caches = new WeakMap<ContractPort, Cache>();
 const TTL_MS = 60_000;
+export const USAGE_FETCHES_PER_MIN = 6;
 
 function cacheFor(contract: ContractPort): Cache {
   let c = caches.get(contract);
-  if (!c) caches.set(contract, (c = { usage: new Map() }));
+  if (!c) caches.set(contract, (c = { usage: new Map(), pending: new Map(), fetches: [] }));
   return c;
 }
 
 async function cachedExport(contract: ContractPort, nowMs: number) {
   const c = cacheFor(contract);
   if (c.exp && nowMs - c.exp.at < TTL_MS) return c.exp.v;
-  const v = await contract.admin<{ seats: SeatRow[]; version: string }>("seat-export", {});
-  c.exp = { at: nowMs, v };
-  return v;
+  c.expPending ??= contract
+    .admin<{ seats: SeatRow[]; version: string }>("seat-export", {})
+    .then((v) => ((c.exp = { at: nowMs, v }), v))
+    .finally(() => (c.expPending = undefined));
+  return c.expPending;
 }
 
-async function cachedUsage(contract: ContractPort, org: OrgPort, from: number, to: number, nowMs: number) {
+async function cachedUsage(contract: ContractPort, org: OrgPort, from: number, to: number, nowMs: number): Promise<UsageResult> {
   const c = cacheFor(contract);
   const k = `${from}-${to}`;
   const hit = c.usage.get(k);
   if (hit && nowMs - hit.at < TTL_MS) return hit.v;
-  const v = await org.usageEvidence(from, to).catch((): { error: string } => ({ error: "T3 usage report unavailable right now" }));
-  c.usage.set(k, { at: nowMs, v });
-  if (c.usage.size > 16) c.usage.delete(c.usage.keys().next().value as string);
-  return v;
+  const inflight = c.pending.get(k);
+  if (inflight) return inflight;
+  c.fetches = c.fetches.filter((t) => nowMs - t < TTL_MS);
+  if (c.fetches.length >= USAGE_FETCHES_PER_MIN) return hit?.v ?? { error: "T3 usage report busy; try again in a minute" };
+  c.fetches.push(nowMs);
+  const run = org
+    .usageEvidence(from, to)
+    .catch((): { error: string } => ({ error: "T3 usage report unavailable right now" }))
+    .then((v) => {
+      c.usage.set(k, { at: nowMs, v });
+      if (c.usage.size > 16) c.usage.delete(c.usage.keys().next().value as string);
+      return v;
+    })
+    .finally(() => c.pending.delete(k));
+  c.pending.set(k, run);
+  return run;
 }
 
 /** GET /api/report?from&to (public): org-wide aggregates only. */
 export async function getReport(req: Request, contract: ContractPort, org: OrgPort, cfg: ServerConfig, nowMs = Date.now()): Promise<Response> {
   const u = new URL(req.url);
   const MIN = 60_000;
-  const to = Math.floor(Number(u.searchParams.get("to") ?? nowMs) / MIN) * MIN;
-  const from = Math.floor(Number(u.searchParams.get("from") ?? to - 7 * DAY * 1000) / MIN) * MIN;
+  const DAY_MS = DAY * 1000;
+  const custom = u.searchParams.has("from") || u.searchParams.has("to");
+  const nowMin = Math.floor(nowMs / MIN) * MIN;
+  // The default window (last 7 days, to the minute) is the one /traction shows; a custom window is
+  // snapped to whole UTC days, so the set of distinct windows a caller can ask for stays small.
+  const to = custom ? Math.min(Math.ceil(Number(u.searchParams.get("to") ?? nowMs) / DAY_MS) * DAY_MS, nowMin) : nowMin;
+  const from = custom ? Math.floor(Number(u.searchParams.get("from") ?? to - 7 * DAY_MS) / DAY_MS) * DAY_MS : to - 7 * DAY_MS;
   if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > 31 * DAY * 1000)
     return err(400, "keypool_bad_window", "from/to must be epoch ms, from < to, window ≤ 31 days.");
   const [exp, usage] = await Promise.all([

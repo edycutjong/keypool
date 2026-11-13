@@ -54,6 +54,7 @@ export const POOL_RE = /^[0-9a-f]{16}$/;
 /** T3's "this agent is already gone" in any of its observed shapes (retry-safe deletes). */
 export function isDeleted(e: unknown): boolean {
   const status = (e as { status?: number })?.status;
-  // Narrow on purpose: "agent not deleted: permission denied" must NOT count as gone.
-  return status === 404 || /\b(not found|unknown agent|does not exist|already deleted)\b/i.test(String((e as Error)?.message ?? e));
+  // Narrow on purpose: "agent not deleted: permission denied" must NOT count as gone, and neither
+  // may "contract not found" / "route not found" (a2a r03): the message must name the agent.
+  return status === 404 || /\b(unknown agent|agent (?:\S+ )?(?:not found|does not exist|already deleted)|agent already deleted)\b/i.test(String((e as Error)?.message ?? e));
 }

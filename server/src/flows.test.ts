@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "./index.js";
 import { sign, verify } from "./session.js";
 import { seatLabel } from "./join.js";
-import { summarise, type SeatRow } from "./report.js";
+import { summarise, USAGE_FETCHES_PER_MIN, type SeatRow } from "./report.js";
 import { AGENT, FakeContract, FakeOrg, MEMBER, OTHER_POOL, OWNER, POOL, SEAT_KEY, cfg, cookieFor, post, type Call } from "./fakes.test-util.js";
 
 const NONCE = "n".repeat(32);
@@ -133,13 +133,39 @@ describe("owner actions", () => {
   const seats = { ok: true, seats: [{ agent_did: AGENT, status: "active" }] };
   const owner = () => ({ cookie: cookieFor(OWNER, [POOL], []) });
 
-  it("revoke: deleteAgent FIRST, then revoke-seat, relayed with acting_did", async () => {
+  it("revoke: revoke-seat FIRST (relayed with acting_did), then deleteAgent", async () => {
     const { route, contract, log } = rig();
     contract.replies["pool-status"] = seats;
     const r = await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()));
     expect(r.status).toBe(200);
-    expect(log.map((c) => c[0])).toEqual(["admin:pool-status", "revoke", "admin:revoke-seat"]);
-    expect(log[2][1]).toEqual({ pool: POOL, acting_did: OWNER, agent_did: AGENT });
+    expect(log.map((c) => c[0])).toEqual(["admin:pool-status", "admin:revoke-seat", "revoke"]);
+    expect(log[1][1]).toEqual({ pool: POOL, acting_did: OWNER, agent_did: AGENT });
+  });
+
+  it("a failed T3 delete still leaves the contract seat revoked and asks the owner to repeat", async () => {
+    const { route, contract, org, log } = rig();
+    contract.replies["pool-status"] = seats;
+    org.revokeError = new Error("T3 unavailable");
+    const r = await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()));
+    expect(r.status).toBe(502);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("keypool_delete_pending");
+    expect(log.map((c) => c[0])).toEqual(["admin:pool-status", "admin:revoke-seat", "revoke"]);
+    // The repeat goes through once T3 answers (both steps idempotent).
+    org.revokeError = null;
+    expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()))).status).toBe(200);
+  });
+
+  it("only an agent-specific 'not found' counts as already deleted", async () => {
+    const { route, contract, org } = rig();
+    contract.replies["pool-status"] = seats;
+    for (const msg of ["contract not found", "route not found", "agent not deleted: permission denied"]) {
+      org.revokeError = new Error(msg);
+      expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()))).status, msg).toBe(502);
+    }
+    for (const msg of ["agent not found", "unknown agent", `agent ${AGENT} does not exist`]) {
+      org.revokeError = new Error(msg);
+      expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()))).status, msg).toBe(200);
+    }
   });
 
   it("revoke is retry-safe when the agent is already deleted, and refuses a seat outside the pool", async () => {
@@ -283,6 +309,27 @@ describe("report cache", () => {
     expect([ja.traction.active, jb.traction.active]).toEqual([1, 0]);
     await a.route(new Request("https://keypool.example/api/report"));
     expect(a.contract.calls.filter((c) => c[0] === "admin:seat-export").length).toBe(1);
+  });
+
+  it("concurrent misses share one fetch; custom windows snap to UTC days; uncached T3 fetches are capped per minute", async () => {
+    const { route, contract, org } = rig();
+    contract.replies["seat-export"] = { ok: true, version: "1", seats: [] };
+    const usage = () => org.calls.filter((c) => c[0] === "usageEvidence");
+    await Promise.all([1, 2, 3].map(() => route(new Request("https://keypool.example/api/report"))));
+    expect(usage().length).toBe(1);
+    expect(contract.calls.filter((c) => c[0] === "admin:seat-export").length).toBe(1);
+    // Two custom windows inside the same UTC days are one window.
+    const D = 86_400_000;
+    const base = Math.floor(Date.now() / D) * D - 10 * D;
+    await route(new Request(`https://keypool.example/api/report?from=${base + 5}&to=${base + 3 * D - 7}`));
+    await route(new Request(`https://keypool.example/api/report?from=${base + 999}&to=${base + 2 * D + 1}`));
+    expect(usage().length).toBe(2);
+    expect(usage()[1].slice(1)).toEqual([base, base + 3 * D]);
+    // Fresh windows past the per-minute budget are answered "busy", not fetched.
+    for (let i = 0; i < 10; i++) await route(new Request(`https://keypool.example/api/report?from=${base - (i + 1) * D}&to=${base}`));
+    expect(usage().length).toBe(USAGE_FETCHES_PER_MIN);
+    const j = await (await route(new Request(`https://keypool.example/api/report?from=${base - 20 * D}&to=${base}`))).json();
+    expect(j.t3.error).toMatch(/busy/);
   });
 });
 
