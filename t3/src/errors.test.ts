@@ -14,5 +14,7 @@ describe("error mapping", () => {
     expect(mapInvokeError(400, "insufficient credit balance").status).toBe(402);
     expect(mapInvokeError(403, "host/http.egress_denied").body.error.code).toBe("keypool_egress_denied");
     expect(mapInvokeError(undefined, "fetch failed").status).toBe(502);
+    expect(mapInvokeError(undefined, "aborted", true).status).toBe(504);
+    expect(mapInvokeError(400, "balance query ok").status).toBe(502); // no loose match on "balance"
   });
 });

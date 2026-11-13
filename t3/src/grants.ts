@@ -3,7 +3,8 @@
 // `^1` keeps a member's grant valid across compatible contract upgrades.
 import type { BoundGrant } from "@terminal3/t3n-sdk";
 
-export const SEAT_FUNCTIONS = ["chat", "seat-status"] as const;
+// `chat` only until the contract exports `seat-status` (enrollment functions land with it).
+export const SEAT_FUNCTIONS = ["chat"] as const;
 
 export interface SeatGrantInput {
   /** The seat agent's DID (the grantee acts for the member). */

@@ -32,12 +32,12 @@ export function mapDeny(d: ContractDeny): OpenAIError {
 }
 
 /** T3-level refusals arrive as `invoke` errors (HTTP status on the error). */
-export function mapInvokeError(status: number | undefined, message: string): OpenAIError {
-  if (status === 401)
-    return { status: 401, body: { error: { message: "This seat key is not valid (revoked or deleted).", type: "authentication_error", code: "keypool_seat_key_invalid" } }, headers: {} };
-  if (status === 402 || /credit|balance/i.test(message))
-    return { status: 402, body: { error: { message: "This seat is out of T3 credits; ask the pool owner for a top-up.", type: "insufficient_quota", code: "keypool_out_of_credits" } }, headers: {} };
-  if (/egress/i.test(message))
-    return { status: 403, body: { error: { message: "The seat's delegation does not allow the upstream host.", type: "permission_error", code: "keypool_egress_denied" } }, headers: {} };
-  return { status: 502, body: { error: { message: "Keypool could not reach its contract.", type: "api_error", code: "keypool_internal" } }, headers: {} };
+export function mapInvokeError(status: number | undefined, message: string, timedOut = false): OpenAIError {
+  const err = (status: number, type: string, code: string, message: string): OpenAIError => ({ status, body: { error: { message, type, code } }, headers: {} });
+  if (timedOut || status === 504) return err(504, "api_error", "keypool_timeout", "The upstream did not answer within the 30 s limit (non-streaming).");
+  if (status === 401) return err(401, "authentication_error", "keypool_seat_key_invalid", "This seat key is not valid (revoked or deleted).");
+  if (status === 402 || /\b(insufficient|out of)\b.*\b(credit|balance)s?\b/i.test(message))
+    return err(402, "insufficient_quota", "keypool_out_of_credits", "This seat is out of T3 credits; ask the pool owner for a top-up.");
+  if (/\begress[_ ]denied\b/i.test(message)) return err(403, "permission_error", "keypool_egress_denied", "The seat's delegation does not allow the upstream host.");
+  return err(502, "api_error", "keypool_internal", "Keypool could not reach its contract.");
 }
