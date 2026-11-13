@@ -16,7 +16,7 @@ describe("seatGrants", () => {
   it("refuses wildcards, bad DIDs and bad hosts", () => {
     expect(() => seatGrants({ agentDid: agent, contractId: "c", upstreamHost: "x.com", functions: ["*"] })).toThrow(/never/);
     expect(() => seatGrants({ agentDid: "did:t3n:xyz", contractId: "c", upstreamHost: "x.com" })).toThrow(/agentDid/);
-    for (const h of ["https://x.com", "localhost", "10.0.0.1", "x.com/v1"]) {
+    for (const h of ["https://x.com", "localhost", "10.0.0.1", "x.com/v1", "10.0.0.1.example.com", "API.openai.com"]) {
       expect(() => seatGrants({ agentDid: agent, contractId: "c", upstreamHost: h })).toThrow(/host/);
     }
   });

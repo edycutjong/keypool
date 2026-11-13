@@ -22,7 +22,9 @@ const HOST_RE = /^(?=.{1,253}$)([a-z0-9-]+\.)+[a-z0-9-]+$/;
 
 export function seatGrants(i: SeatGrantInput): BoundGrant[] {
   if (!DID_RE.test(i.agentDid)) throw new Error(`seatGrants: agentDid must be did:t3n:<40 hex>, got ${i.agentDid}`);
-  if (!HOST_RE.test(i.upstreamHost) || /^[0-9.]+$/.test(i.upstreamHost)) throw new Error(`seatGrants: bad upstream host ${i.upstreamHost}`);
+  // Same rules as the contract's validate_host: lowercase DNS name, no IP-like labels.
+  const ipLike = i.upstreamHost.split(".").some((l) => /^[0-9]+$/.test(l) || /^0x[0-9a-f]+$/.test(l));
+  if (!HOST_RE.test(i.upstreamHost) || ipLike) throw new Error(`seatGrants: bad upstream host ${i.upstreamHost}`);
   if (!i.contractId) throw new Error("seatGrants: contractId required");
   const fns = i.functions ?? SEAT_FUNCTIONS;
   if (fns.length === 0 || fns.includes("*")) throw new Error("seatGrants: name each function; never '*'");

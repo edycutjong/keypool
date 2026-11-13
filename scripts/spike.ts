@@ -14,7 +14,7 @@
 // never from this repo. Spike state that must persist between stages (contract name and version,
 // pool id, the seat's DIDs and its one-time API key) goes to ~/.config/t3/keypool-spike.json, mode
 // 0600, never into the repo. Results land in evidence/ with DIDs truncated and no emails.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -79,6 +79,7 @@ function loadState(): SpikeState {
 function saveState(patch: SpikeState) {
   mkdirSync(join(homedir(), ".config", "t3"), { recursive: true });
   writeFileSync(STATE, JSON.stringify({ ...loadState(), ...patch }, null, 2), { mode: 0o600 });
+  chmodSync(STATE, 0o600); // `mode` above applies only when the file is created
 }
 
 function need<K extends keyof SpikeState>(st: SpikeState, k: K, stage: string): string {
@@ -198,6 +199,7 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
       name: "spike pool (team only)", upstream_host: UPSTREAM_HOST, base_path: "/compatible-mode/v1",
       models: [MODEL], max_tokens: 600, cap_req_day: 40, cap_tok_day: 60_000, cap_tok_month: 200_000,
     });
+    if (!created?.pool) throw new Error(`create-pool refused: ${JSON.stringify(created).slice(0, 200)}`);
     const sealed = await exec<{ fp: string; sealed_at: number }>("seal-key", { pool: created.pool, key: qwen.QWEN_API_KEY });
     const status = await exec<{ pool: Record<string, unknown> }>("pool-status", { pool: created.pool });
     saveState({ pool: created.pool, owner_did: owner.did });
@@ -230,7 +232,11 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
       const tok = (r.custom as Record<string, string> | undefined)?.tok ?? "";
       rows.push([i, ms, r.ok === true, r.upstream_status ?? "", r.code ?? "", tok].join(","));
       if (r.ok === true) okMs.push(ms);
-      else if (i === 1) break; // first call refused: report it rather than burn the budget
+      else if (i === 1) {
+        // First call refused: report it (incl. which DID the contract saw) rather than burn the budget.
+        console.error(`first call refused: ${JSON.stringify({ code: r.code, status: r.status, seen_caller: r.seen_caller })}`);
+        break;
+      }
     }
     mkdirSync(EVIDENCE, { recursive: true });
     writeFileSync(join(EVIDENCE, "spike-latency.csv"), rows.join("\n") + "\n");
