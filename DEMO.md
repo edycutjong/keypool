@@ -1,6 +1,6 @@
 # Keypool demo and reproduce steps
 
-Everything here runs on T3 **testnet** with test credits. Status today: the app is deployed but sign-in is off until a Terminal 3 developer key exists, so stages marked *needs key* have not run. No numbers are published here because none have been measured yet (latency and usage evidence land in `evidence/` when the live stages run).
+Everything here is built for T3 **testnet** with test credits. Status today: the app is deployed but sign-in is off until a Terminal 3 developer key exists, so stages marked *needs key* have not run. No numbers are published here because none have been measured yet (latency and usage evidence land in `evidence/` when the live stages run).
 
 ## Architecture
 
