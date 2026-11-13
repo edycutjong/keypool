@@ -274,6 +274,9 @@ pub fn pool_status(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     for did in pool.seats.clone() {
         if let Some(mut s) = get::<Seat>(h, MAP_SEATS, &did)? {
             policy::roll(&mut s, now);
+            if crate::enroll::seat_revoked(h, &did)? {
+                s.status = SeatStatus::Revoked;
+            }
             month_total = month_total.saturating_add(policy::month_contribution(&s, &month));
             seats.push(s);
         }
@@ -344,6 +347,10 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     policy::roll(&mut seat, now);
 
     let fp_ok = verify_fp(h, &mut pool)?;
+    // The marker, not only the seat document: `chat` itself rewrites that document on admit.
+    if crate::enroll::seat_revoked(h, &agent)? {
+        seat.status = SeatStatus::Revoked;
+    }
     if let Err(d) = policy::check_state(&pool, &seat, fp_ok) {
         return Ok(deny_json(&d, &pool.id, Some(&seat)));
     }

@@ -86,6 +86,31 @@ fn save_enroll(h: &mut dyn Host, pool: &str, member: &str, e: &Enrollment) -> Re
     put(h, MAP_ENROLL, &enroll_key(pool, member), e)
 }
 
+pub(crate) fn seat_marker(agent: &str) -> String {
+    format!("seat:{agent}")
+}
+
+fn member_marker(pool: &str, member: &str) -> String {
+    format!("member:{pool}:{member}")
+}
+
+/// True when a lifecycle action has checked this seat out (see `MAP_REVOKED`).
+pub(crate) fn seat_revoked(h: &mut dyn Host, agent: &str) -> Result<bool, String> {
+    let map = h.map(MAP_REVOKED);
+    Ok(h.kv_get(&map, seat_marker(agent).as_bytes())?.is_some())
+}
+
+fn member_closed(h: &mut dyn Host, pool: &str, member: &str) -> Result<bool, String> {
+    let map = h.map(MAP_REVOKED);
+    Ok(h.kv_get(&map, member_marker(pool, member).as_bytes())?.is_some())
+}
+
+fn mark(h: &mut dyn Host, key: &str) -> Result<(), String> {
+    let map = h.map(MAP_REVOKED);
+    let now = h.now_secs();
+    h.kv_put(&map, key.as_bytes(), now.to_string().as_bytes())
+}
+
 fn load_seat(h: &mut dyn Host, agent: &str) -> Result<Seat, String> {
     get(h, MAP_SEATS, agent)?.ok_or_else(|| "unknown seat".to_string())
 }
@@ -233,6 +258,9 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if pool.killed {
         return ok(json!({"ok": false, "status": 403, "code": "keypool_pool_paused", "message": "the pool owner has paused this pool"}));
     }
+    if member_closed(h, &pool.id, &i.acting_did)? {
+        return ok(json!({"ok": false, "status": 403, "code": "keypool_seat_revoked", "message": "the owner checked out your seat"}));
+    }
     // Which kind of mint this is decides the budget checks. A fresh join reserves a pool slot and a
     // global seat here. A re-issue already reserved its global seat (and checked the history bound)
     // when the owner re-issued. The one lost-response re-mint checks both bounds below, before it
@@ -269,6 +297,7 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
             let mut s = load_seat(h, &old)?;
             s.status = SeatStatus::Revoked;
             put(h, MAP_SEATS, &old, &s)?;
+            mark(h, &seat_marker(&old))?;
             e.replaces = Some(old.clone());
             e.remints = 1;
             e.pending_delete.push(old);
@@ -355,6 +384,9 @@ pub fn bind_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if e.state != EnrollState::Minting || e.agent_did.as_deref() != Some(i.agent_did.as_str()) {
         return Err("bind-seat: enrollment is not minting this agent".into());
     }
+    if member_closed(h, &pool.id, &i.acting_did)? {
+        return Err("bind-seat: the owner revoked this member".into());
+    }
     if get::<Seat>(h, MAP_SEATS, &i.agent_did)?.is_some() {
         return Err("bind-seat: agent already holds a seat".into());
     }
@@ -392,6 +424,7 @@ pub fn bind_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         replaces: None,
         replaced_by: None,
     };
+    let mut replaced = None;
     if let Some(old_did) = e.replaces.take() {
         let mut old = load_seat(h, &old_did)?;
         policy::roll(&mut old, now);
@@ -402,8 +435,10 @@ pub fn bind_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         seat.tok_month = old.tok_month;
         seat.replaces = Some(old_did.clone());
         old.replaced_by = Some(i.agent_did.clone());
-        put(h, MAP_SEATS, &old_did, &old)?;
+        replaced = Some((old_did, old));
     }
+    // New seat and pool list first, the old seat's `replaced_by` last: a month sum read in between
+    // counts the carried counters twice (safe), never zero times (a2a r04).
     put(h, MAP_SEATS, &i.agent_did, &seat)?;
     if e.reserved {
         pool.reserved = pool.reserved.saturating_sub(1);
@@ -411,6 +446,9 @@ pub fn bind_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     }
     pool.seats.push(i.agent_did.clone());
     put(h, MAP_POOLS, &pool.id.clone(), &pool)?;
+    if let Some((old_did, old)) = replaced {
+        put(h, MAP_SEATS, &old_did, &old)?;
+    }
     e.state = EnrollState::Bound;
     e.delivered = false;
     save_enroll(h, &pool.id, &i.acting_did, &e)?;
@@ -457,6 +495,7 @@ pub fn revoke_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let (pool, mut seat) = owned_seat(h, &i)?;
     seat.status = SeatStatus::Revoked;
     put(h, MAP_SEATS, &seat.agent_did.clone(), &seat)?;
+    mark(h, &seat_marker(&seat.agent_did))?;
     if let Some(mut e) = load_enroll(h, &pool.id, &seat.member_did)? {
         let latest = e.agent_did.as_deref() == Some(seat.agent_did.as_str());
         // A re-issue or lost-response re-mint of this seat is still pending: revoking the seat must
@@ -477,6 +516,7 @@ pub fn revoke_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
             }
             e.state = EnrollState::Revoked;
             save_enroll(h, &pool.id, &seat.member_did, &e)?;
+            mark(h, &member_marker(&pool.id, &seat.member_did))?;
         }
     }
     ok(json!({"ok": true, "idx": seat.idx, "status": "revoked", "delete_agents": load_enroll(h, &pool.id, &seat.member_did)?.map(|e| e.pending_delete).unwrap_or_default()}))
@@ -518,6 +558,10 @@ pub fn reissue_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     }
     seat.status = SeatStatus::Revoked;
     put(h, MAP_SEATS, &seat.agent_did.clone(), &seat)?;
+    mark(h, &seat_marker(&seat.agent_did))?;
+    // Re-issue is the one action that reopens a revoked member.
+    let map = h.map(MAP_REVOKED);
+    h.kv_delete(&map, member_marker(&pool.id, &seat.member_did).as_bytes())?;
     e.state = EnrollState::Claimed;
     e.agent_did = None;
     e.started_at = None;
@@ -618,7 +662,12 @@ pub fn seat_status(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     };
     let enrollment = load_enroll(h, &pool.id, &who)?;
     let seat = match &agent {
-        Some(a) => get::<Seat>(h, MAP_SEATS, a)?,
+        Some(a) => get::<Seat>(h, MAP_SEATS, a)?.map(|mut s| {
+            if seat_revoked(h, a).unwrap_or(false) {
+                s.status = SeatStatus::Revoked;
+            }
+            s
+        }),
         None => None,
     };
     if seat.is_none() && enrollment.is_none() {
@@ -696,7 +745,7 @@ pub fn note_topup(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let mut pool = load_pool(h, &i.pool)?;
     require_owner(h, &pool, i.acting_did.as_deref())?;
     let seat = load_seat(h, &i.agent_did)?;
-    if seat.pool != pool.id || seat.status != SeatStatus::Active {
+    if seat.pool != pool.id || seat.status != SeatStatus::Active || seat_revoked(h, &seat.agent_did)? {
         return Err("note-topup: not an active seat of this pool".into());
     }
     let cap = config(h)?.max_pool_topup;

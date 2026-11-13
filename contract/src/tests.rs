@@ -1070,3 +1070,48 @@ fn a_settle_follows_a_long_replacement_chain_to_the_live_seat() {
     let live = h.seat(&alloc::format!("did:t3n:{:040x}", 0xb6));
     assert_eq!((live.tok_today, live.replaced_by), (120, None), "trued up on the end of the chain");
 }
+
+#[test]
+fn a_revoke_survives_a_stale_whole_seat_write() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    let stale = h.seat(AGENT); // a chat call read the seat before the revoke...
+    call(enroll::revoke_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    // ...and its admit wrote the whole document back after it (last writer wins): status Active again.
+    let m = h.map(MAP_SEATS);
+    h.kv_put(&m, AGENT.as_bytes(), &serde_json::to_vec(&stale).unwrap()).unwrap();
+    assert_eq!(h.seat(AGENT).status, SeatStatus::Active);
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["code"], "keypool_seat_revoked");
+    assert!(h.sent.is_empty(), "no egress");
+    let st = call(handlers::pool_status, h.as_(OWNER), json!({"pool": id})).unwrap();
+    assert_eq!(st["seats"][0]["status"], "revoked", "the owner's view reads the marker too");
+    let err = call(enroll::note_topup, h.as_(ADMIN), json!({"pool": id, "acting_did": OWNER, "agent_did": AGENT, "amount": 1})).unwrap_err();
+    assert!(err.contains("not an active seat"), "no top-up for a revoked seat: {err}");
+}
+
+#[test]
+fn a_member_revoke_survives_a_stale_enrollment_write_until_a_reissue() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(enroll::revoke_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    // A begin-join that read the enrollment before the revoke saves `Minting` over it.
+    let mut e: Enrollment = serde_json::from_slice(h.raw(MAP_ENROLL, &enroll::enroll_key(&id, MEMBER)).unwrap()).unwrap();
+    e.state = EnrollState::Minting;
+    e.agent_did = Some(AGENT2.into());
+    e.started_at = Some(h.now);
+    let m = h.map(MAP_ENROLL);
+    h.kv_put(&m, enroll::enroll_key(&id, MEMBER).as_bytes(), &serde_json::to_vec(&e).unwrap()).unwrap();
+    let err = call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).unwrap_err();
+    assert!(err.contains("revoked"), "{err}");
+    h.now += enroll::MINT_STALE_SECS;
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["code"], "keypool_seat_revoked");
+    // The owner's re-issue is what reopens the member (enrollment as the revoke left it).
+    e.state = EnrollState::Revoked;
+    e.agent_did = Some(AGENT.into());
+    h.kv_put(&m, enroll::enroll_key(&id, MEMBER).as_bytes(), &serde_json::to_vec(&e).unwrap()).unwrap();
+    call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+}

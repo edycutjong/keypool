@@ -15,6 +15,12 @@ pub const MAP_ENROLL: &str = "kp-enroll";
 /// `kp-index/pools`: every pool id, in creation order. Keypool does not import the host KV `scan`,
 /// so `seat-export` walks this list.
 pub const MAP_INDEX: &str = "kp-index";
+/// Revocation markers, written ONLY by lifecycle actions (revoke, re-issue, the lost-response
+/// re-mint) and never by the hot path. `seat:<agent>` = that seat is checked out; `member:<pool>:<did>`
+/// = that member's enrollment is closed until a re-issue reopens it. The seat and enrollment
+/// documents also carry the state, but `chat` and `begin-join` rewrite those whole documents, so
+/// under last-writer-wins a revoke landing mid-call could be overwritten (a2a r04). A marker cannot be.
+pub const MAP_REVOKED: &str = "kp-revoked";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {

@@ -47,7 +47,7 @@ const STATE = join(homedir(), ".config", "t3", "keypool-spike.json");
 const QWEN = join(homedir(), ".config", "qwen", "qwen.env");
 const MODEL = "qwen3.8-flash";
 const CONTRACT_TAIL = "keypool";
-const MAP_TAILS = ["kp-config", "kp-keys", "kp-pools", "kp-seats", "kp-invites", "kp-tickets", "kp-enroll", "kp-index"];
+const MAP_TAILS = ["kp-config", "kp-keys", "kp-pools", "kp-seats", "kp-invites", "kp-tickets", "kp-enroll", "kp-index", "kp-revoked"];
 const UPSTREAM_HOST = "dashscope-intl.aliyuncs.com";
 const SDK_VERSION = JSON.parse(readFileSync(join(ROOT, "node_modules/@terminal3/t3n-sdk/package.json"), "utf8")).version as string;
 
