@@ -379,27 +379,38 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     ];
     let egress = h.http_post(&url, headers, n.body);
 
-    let (code, body) = match egress {
+    // The raw provider body is used only for the usage figure; what the member gets is
+    // `sanitize_upstream`'s decoded-then-scrubbed value. A host error string is never logged
+    // (it can quote the request).
+    let (code, body, upstream) = match egress {
         Egress::Response { code, body } => {
-            // Also the JSON-escaped form, in case the provider echoes the key inside a JSON string.
-            let escaped = serde_json::to_string(&key).unwrap_or_default();
-            let escaped = escaped.trim_matches('"');
-            (Some(code), scrub(scrub(body, key.as_bytes()), escaped.as_bytes()))
+            let v = sanitize_upstream(code, &body, &key);
+            (Some(code), body, Some(v))
         }
-        Egress::Failed(e) => {
-            let e = String::from_utf8_lossy(&scrub(e.into_bytes(), key.as_bytes())).into_owned();
-            h.log(&format!("chat egress failed: {e}"));
-            (None, Vec::new())
+        Egress::Failed(_) => {
+            h.log("chat egress failed: no provider response within the egress limit");
+            (None, Vec::new(), None)
         }
     };
     drop(key);
     let (tokens, success) = policy::charge(code, &body, n.reserve);
+    drop(body);
     // Re-read the seat after egress: another call from the same seat may have settled while this
     // one waited on the upstream, and writing back the pre-egress copy would erase its charge.
-    // (T3 re-runs a transaction whose writes contend, so the read-modify-write below is atomic.)
+    // (Whether T3 makes this read-modify-write atomic is a testnet question; caps are stated as
+    // soft under concurrency.)
     let mut seat = get::<Seat>(h, MAP_SEATS, &agent)?.ok_or("seat vanished during the call")?;
     let after = h.now_secs().max(now);
-    policy::true_up(&mut seat, n.reserve, tokens, success, after);
+    match live_replacement(h, &seat)? {
+        // A re-issue or re-mint during the call copied this seat's day/month counters, reserve
+        // included, to the replacement: settle the allowance there, the lifetime totals here.
+        Some((live_did, mut live)) => {
+            policy::true_up_periods(&mut live, n.reserve, tokens, now, after);
+            put(h, MAP_SEATS, &live_did, &live)?;
+            policy::true_up_totals(&mut seat, n.reserve, tokens, success, after);
+        }
+        None => policy::true_up(&mut seat, n.reserve, tokens, success, now, after),
+    }
     put(h, MAP_SEATS, &agent, &seat)?;
     // Only 401 means the key itself is dead. A 403 can be a model the key lacks, a region block or
     // arrears: refusing that one call is enough, and any member could otherwise halt the pool.
@@ -414,21 +425,83 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     }
 
     let custom = json!({"pool": pool.id, "seat": seat.idx.to_string(), "tok": tokens.to_string()});
-    let v = match code {
-        Some(c) => {
-            // Pass the provider's JSON through; a non-JSON body is wrapped as a string.
-            let upstream: Value = serde_json::from_slice(&body)
-                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).chars().take(2048).collect()));
-            json!({"ok": (200..300).contains(&c), "upstream_status": c, "body": upstream, "custom": custom})
-        }
-        None => json!({"ok": false, "status": 504, "code": "keypool_upstream_unreachable",
-                       "message": "the provider could not be reached within the egress limit", "custom": custom}),
+    let v = match (code, upstream) {
+        (Some(c), Some(upstream)) => json!({"ok": (200..300).contains(&c), "upstream_status": c, "body": upstream, "custom": custom}),
+        _ => json!({"ok": false, "status": 504, "code": "keypool_upstream_unreachable",
+                    "message": "the provider could not be reached within the egress limit", "custom": custom}),
     };
     Ok(serde_json::to_vec(&v).unwrap_or_default())
 }
 
-/// Replace every occurrence of the sealed key in an upstream reply (some providers echo the key
-/// they rejected) so it can never travel back to a member.
+/// The seat that now holds `seat`'s allowance counters, if a re-issue or re-mint replaced it
+/// (followed for at most 4 hops; each hop is one owner action or the single re-mint).
+fn live_replacement(h: &mut dyn Host, seat: &Seat) -> Result<Option<(String, Seat)>, String> {
+    let mut next = seat.replaced_by.clone();
+    let mut found = None;
+    for _ in 0..4 {
+        let Some(did) = next.take() else { break };
+        let Some(s) = get::<Seat>(h, MAP_SEATS, &did)? else { break };
+        next = s.replaced_by.clone();
+        found = Some((did, s));
+    }
+    Ok(found)
+}
+
+/// What a member gets back from the provider. The body is DECODED first and every string (and
+/// object key) is scrubbed after decoding, so an echo of the key in any JSON escape form
+/// (`sk-…`) cannot survive (a2a r03: scrubbing bytes and then decoding can rebuild the key).
+/// A non-2xx reply keeps only `error.message` / `type` / `code` (≤ 512 bytes each): providers
+/// echo request data in error bodies. A non-JSON body becomes a scrubbed string of ≤ 2 KB.
+fn sanitize_upstream(code: u16, body: &[u8], key: &str) -> Value {
+    match serde_json::from_slice::<Value>(body) {
+        Ok(v) => {
+            let mut v = if (200..300).contains(&code) { v } else { error_summary(&v) };
+            scrub_value(&mut v, key);
+            v
+        }
+        Err(_) => {
+            let s = String::from_utf8_lossy(&scrub(body.to_vec(), key.as_bytes())).into_owned();
+            let s = s.replace(key, "[sealed]");
+            Value::String(s.chars().take(2048).collect())
+        }
+    }
+}
+
+fn error_summary(v: &Value) -> Value {
+    let e = v.get("error").filter(|e| e.is_object()).unwrap_or(v);
+    let mut out = serde_json::Map::new();
+    for k in ["message", "type", "code"] {
+        match e.get(k) {
+            Some(Value::String(s)) => {
+                out.insert(k.into(), Value::String(crate::enroll::truncate_utf8(s.clone(), 512)));
+            }
+            Some(n @ Value::Number(_)) => {
+                out.insert(k.into(), n.clone());
+            }
+            _ => {}
+        }
+    }
+    json!({ "error": Value::Object(out) })
+}
+
+/// Replace the key in every decoded string and object key of a JSON value.
+fn scrub_value(v: &mut Value, key: &str) {
+    match v {
+        Value::String(s) if !key.is_empty() && s.contains(key) => *s = s.replace(key, "[sealed]"),
+        Value::Array(a) => a.iter_mut().for_each(|x| scrub_value(x, key)),
+        Value::Object(m) => {
+            let old = core::mem::take(m);
+            for (k, mut x) in old {
+                scrub_value(&mut x, key);
+                let k = if !key.is_empty() && k.contains(key) { k.replace(key, "[sealed]") } else { k };
+                m.insert(k, x);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Replace every occurrence of the sealed key in raw bytes (the non-JSON fallback).
 fn scrub(body: Vec<u8>, key: &[u8]) -> Vec<u8> {
     if key.is_empty() || body.len() < key.len() {
         return body;

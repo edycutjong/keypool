@@ -19,6 +19,8 @@ pub const UNSUPPORTED_PARAMS: [&str; 5] = ["tools", "tool_choice", "functions", 
 /// search or thinking budgets) is dropped: it can raise the owner's cost beyond the `max_tokens` clamp.
 pub const FORWARDED_FIELDS: [&str; 10] =
     ["model", "messages", "temperature", "top_p", "stop", "max_tokens", "stream", "presence_penalty", "frequency_penalty", "seed"];
+/// Message roles forwarded (text chat; `tool` turns make no sense without `tools`, which are refused).
+pub const MESSAGE_ROLES: [&str; 4] = ["system", "developer", "user", "assistant"];
 const SECS_PER_DAY: u64 = 86_400;
 
 /// A policy refusal. Returned to the caller as `Ok` JSON (not a WIT `Err`) so the proxy can map
@@ -86,13 +88,28 @@ pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
     if messages.is_empty() {
         return Err(Deny::new(400, "keypool_messages_missing", "content", "`messages` must not be empty"));
     }
+    // Rebuilt, not filtered: only role / content / name per message and only {type, text} per part
+    // go upstream. A field the allowlist never saw (an `image_url` next to `type: "text"`, a
+    // message-level `tool_calls` or `audio`, a cache hint) could bill past the reserve (a2a r03).
+    let mut clean = Vec::with_capacity(messages.len());
     for m in messages {
-        if !m.is_object() || m.get("role").and_then(Value::as_str).is_none() {
+        let role = m.get("role").and_then(Value::as_str);
+        let Some(role) = role.filter(|_| m.is_object()) else {
             return Err(Deny::new(400, "keypool_bad_message", "content", "each message needs a string `role`"));
+        };
+        if !MESSAGE_ROLES.contains(&role) {
+            return Err(Deny::new(400, "keypool_bad_message", "content", "message `role` must be system, developer, user or assistant (text chat only)"));
         }
-        if !content_is_text(m.get("content")) {
+        let Some(content) = text_content(m.get("content")) else {
             return Err(Deny::new(400, "keypool_unsupported_content", "content", "only text message content is supported"));
+        };
+        let mut out = Map::new();
+        out.insert("role".into(), Value::from(role));
+        out.insert("content".into(), content);
+        if let Some(name) = m.get("name").and_then(Value::as_str).filter(|n| !n.is_empty() && n.len() <= 64) {
+            out.insert("name".into(), Value::from(name));
         }
+        clean.push(Value::Object(out));
     }
 
     let requested = [obj.get("max_tokens"), obj.get("max_completion_tokens")]
@@ -105,6 +122,7 @@ pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
         _ => pool.max_tokens,
     };
     obj.retain(|k, _| FORWARDED_FIELDS.contains(&k.as_str()));
+    obj.insert("messages".into(), Value::Array(clean));
     obj.insert("max_tokens".into(), Value::from(max_tokens));
     obj.insert("stream".into(), Value::Bool(false));
 
@@ -112,14 +130,21 @@ pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
     Ok(Normalised { body, model, max_tokens, reserve: (raw.len() as u64).saturating_add(max_tokens) })
 }
 
-fn content_is_text(c: Option<&Value>) -> bool {
+/// Text content rebuilt from scratch: a string, or text parts reduced to `{type, text}`. Null or
+/// absent content (an assistant turn that only carried tool calls) becomes "". Anything else: None.
+fn text_content(c: Option<&Value>) -> Option<Value> {
     match c {
-        // Assistant turns with tool calls may carry null content.
-        None | Some(Value::Null) | Some(Value::String(_)) => true,
+        None | Some(Value::Null) => Some(Value::String(String::new())),
+        Some(Value::String(s)) => Some(Value::String(s.clone())),
         Some(Value::Array(parts)) => parts
             .iter()
-            .all(|p| p.get("type").and_then(Value::as_str) == Some("text") && p.get("text").map(Value::is_string).unwrap_or(false)),
-        _ => false,
+            .map(|p| match (p.get("type").and_then(Value::as_str), p.get("text").and_then(Value::as_str)) {
+                (Some("text"), Some(t)) => Some(serde_json::json!({"type": "text", "text": t})),
+                _ => None,
+            })
+            .collect::<Option<Vec<Value>>>()
+            .map(Value::Array),
+        _ => None,
     }
 }
 
@@ -280,13 +305,34 @@ pub fn admit(seat: &mut Seat, reserve: u64, now: u64) {
     seat.tok_total = seat.tok_total.saturating_add(reserve);
 }
 
-/// After egress: replace the reserve with the real charge (up or down) and record success.
-pub fn true_up(seat: &mut Seat, reserve: u64, tokens: u64, success: bool, now: u64) {
+/// Replace a reserve with the real charge in one counter. A refund goes back only to the bucket
+/// that holds the reserve (`same_bucket`); an overage is always added. So a late settle can
+/// over-charge, never under-charge.
+fn adjust(v: u64, reserve: u64, tokens: u64, same_bucket: bool) -> u64 {
+    if tokens >= reserve {
+        v.saturating_add(tokens - reserve)
+    } else if same_bucket {
+        v.saturating_sub(reserve - tokens)
+    } else {
+        v
+    }
+}
+
+/// After egress, the allowance counters: the reserve sits in the day/month buckets of
+/// `admitted_at`. If a bucket has rolled since (a call that crossed UTC midnight or a month end),
+/// its refund is dropped instead of being taken from the new bucket, where other calls' charges
+/// live (a2a r03).
+pub fn true_up_periods(seat: &mut Seat, reserve: u64, tokens: u64, admitted_at: u64, now: u64) {
     roll(seat, now);
-    let adj = |v: u64| if tokens >= reserve { v.saturating_add(tokens - reserve) } else { v.saturating_sub(reserve - tokens) };
-    seat.tok_today = adj(seat.tok_today);
-    seat.tok_month = adj(seat.tok_month);
-    seat.tok_total = adj(seat.tok_total);
+    let same_day = seat.day == day_of(admitted_at);
+    let same_month = seat.month == month_of(admitted_at);
+    seat.tok_today = adjust(seat.tok_today, reserve, tokens, same_day);
+    seat.tok_month = adjust(seat.tok_month, reserve, tokens, same_month);
+}
+
+/// After egress, the lifetime counters of the seat the call was admitted on.
+pub fn true_up_totals(seat: &mut Seat, reserve: u64, tokens: u64, success: bool, now: u64) {
+    seat.tok_total = adjust(seat.tok_total, reserve, tokens, true);
     if success {
         let day = day_of(now);
         seat.calls_ok = seat.calls_ok.saturating_add(1);
@@ -295,6 +341,12 @@ pub fn true_up(seat: &mut Seat, reserve: u64, tokens: u64, success: bool, now: u
             seat.last_day = Some(day);
         }
     }
+}
+
+/// Both, on one seat (no replacement happened during the call).
+pub fn true_up(seat: &mut Seat, reserve: u64, tokens: u64, success: bool, admitted_at: u64, now: u64) {
+    true_up_periods(seat, reserve, tokens, admitted_at, now);
+    true_up_totals(seat, reserve, tokens, success, now);
 }
 
 /// Upstream key shape: non-empty, ≤ 512 bytes, printable ASCII with no whitespace.

@@ -882,3 +882,134 @@ fn reissue_reserves_the_global_seat_and_lists_the_old_agent_for_the_next_join() 
     let minted: u32 = serde_json::from_slice(h.raw(MAP_INDEX, "seats_minted").unwrap()).unwrap();
     assert_eq!(minted, 3);
 }
+
+// ---- a2a r03 (arch lens) ----------------------------------------------------------------------
+
+#[test]
+fn key_echoed_in_a_json_escape_is_scrubbed_after_decoding() {
+    let (mut h, id) = setup();
+    // `s` is "s": the bytes hold neither the key nor its serde-escaped form, the decoded string does.
+    let tail = &KEY[1..];
+    h.reply = Egress::Response { code: 401, body: alloc::format!(r#"{{"error":{{"message":"bad key s{tail}","param":"{KEY}","type":"invalid_request_error","code":"invalid_api_key"}}}}"#).into_bytes() };
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert!(!r.to_string().contains(KEY), "{r}");
+    let e = &r["body"]["error"];
+    assert_eq!(e["message"], "bad key [sealed]");
+    assert_eq!((e["type"].as_str(), e["code"].as_str()), (Some("invalid_request_error"), Some("invalid_api_key")));
+    assert!(e.get("param").is_none(), "non-2xx keeps only message/type/code: {e}");
+}
+
+#[test]
+fn key_in_a_success_body_is_scrubbed_in_values_and_object_keys() {
+    let (mut h, id) = setup();
+    let tail = &KEY[1..];
+    h.reply = Egress::Response { code: 200, body: alloc::format!(r#"{{"choices":[{{"message":{{"role":"assistant","content":"x s{tail} y"}}}}],"{KEY}":1,"usage":{{"total_tokens":10}}}}"#).into_bytes() };
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert!(!r.to_string().contains(KEY), "{r}");
+    assert_eq!(r["body"]["choices"][0]["message"]["content"], "x [sealed] y");
+    assert_eq!(r["body"]["[sealed]"], 1);
+    // A non-JSON body is scrubbed and cut.
+    h.reply = Egress::Response { code: 502, body: alloc::format!("<html>{KEY}</html>").into_bytes() };
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["body"], "<html>[sealed]</html>");
+}
+
+#[test]
+fn nested_message_fields_never_reach_the_provider() {
+    let (mut h, id) = setup();
+    let body = json!({"model":"qwen3.8-flash","messages":[
+        {"role":"system","content":"be brief","cache_control":{"type":"ephemeral"}},
+        {"role":"user","name":"ana","audio":{"id":"a"},"content":[{"type":"text","text":"hi","image_url":{"url":"https://x/y.png"}}]},
+        {"role":"assistant","content":null,"tool_calls":[{"id":"t","type":"function","function":{"name":"f","arguments":"{}"}}]}]});
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": body})).unwrap();
+    let sent: Value = serde_json::from_slice(&h.sent[0].2).unwrap();
+    assert_eq!(sent["messages"], json!([
+        {"role":"system","content":"be brief"},
+        {"role":"user","name":"ana","content":[{"type":"text","text":"hi"}]},
+        {"role":"assistant","content":""}]));
+    // A tool turn (no `tools` allowed) and an unknown role are refused before egress.
+    for role in ["tool", "function", "root"] {
+        let b = json!({"model":"qwen3.8-flash","messages":[{"role":role,"content":"x"}]});
+        let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": b})).unwrap();
+        assert_eq!(r["code"], "keypool_bad_message", "{role}");
+    }
+    assert_eq!(h.sent.len(), 1);
+}
+
+#[test]
+fn a_settle_after_midnight_does_not_refund_into_the_new_day() {
+    let (mut h, id) = setup();
+    // While this call waits, UTC midnight passes and a second call from the seat settles 500 tokens.
+    h.during_egress = Some(|f: &mut Fake| {
+        f.now = (crate::policy::day_of(f.now) + 1) * 86_400 + 5;
+        let mut s: Seat = serde_json::from_slice(f.raw(MAP_SEATS, AGENT).unwrap()).unwrap();
+        crate::policy::settle(&mut s, 500, true, f.now);
+        let m = f.map(MAP_SEATS);
+        f.kv_put(&m, AGENT.as_bytes(), &serde_json::to_vec(&s).unwrap()).unwrap();
+    });
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let s = h.seat(AGENT);
+    // Usage 120 < reserve: the refund belonged to yesterday's bucket and is dropped, not taken from 500.
+    assert_eq!((s.req_today, s.tok_today), (1, 500));
+    assert_eq!(s.tok_month, 500 + 120, "same month: the month bucket still holds the reserve, so it is trued up");
+    assert_eq!(s.tok_total, 500 + 120, "lifetime total is exact");
+}
+
+#[test]
+fn a_settle_after_a_replacement_lands_on_the_replacement() {
+    let (mut h, id) = setup();
+    // While this call waits, the seat is re-issued: AGENT2 takes over its counters (reserve included).
+    h.during_egress = Some(|f: &mut Fake| {
+        let mut old: Seat = serde_json::from_slice(f.raw(MAP_SEATS, AGENT).unwrap()).unwrap();
+        let mut new = old.clone();
+        new.agent_did = AGENT2.into();
+        new.replaces = Some(AGENT.into());
+        new.tok_total = 0;
+        new.calls_ok = 0;
+        old.status = SeatStatus::Revoked;
+        old.replaced_by = Some(AGENT2.into());
+        let m = f.map(MAP_SEATS);
+        f.kv_put(&m, AGENT.as_bytes(), &serde_json::to_vec(&old).unwrap()).unwrap();
+        f.kv_put(&m, AGENT2.as_bytes(), &serde_json::to_vec(&new).unwrap()).unwrap();
+    });
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let (old, new) = (h.seat(AGENT), h.seat(AGENT2));
+    assert_eq!((new.req_today, new.tok_today, new.tok_month), (1, 120, 120), "allowance trued up on the replacement");
+    assert_eq!((old.tok_total, old.calls_ok), (120, 1), "lifetime totals stay on the admitted seat");
+    assert_eq!(new.tok_total, 0);
+}
+
+#[test]
+fn a_stale_join_restart_takes_a_seat_budget_unit() {
+    let mut h = Fake::new();
+    call(handlers::init, &mut h, json!({"org_did": ADMIN, "max_seats": 2})).unwrap();
+    let id = call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap()["pool"].as_str().unwrap().to_string();
+    call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE, "seats": 2})).unwrap();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    let minted = |h: &Fake| serde_json::from_slice::<u32>(h.raw(MAP_INDEX, "seats_minted").unwrap()).unwrap();
+    call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(minted(&h), 1);
+    h.now += enroll::MINT_STALE_SECS;
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!((r["ok"].as_bool(), minted(&h)), (Some(true), 2), "the restart funds a new agent: one more unit");
+    assert_eq!(h.pool(&id).reserved, 1, "the pool slot is reused, not taken twice");
+    h.now += enroll::MINT_STALE_SECS;
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!((r["code"].as_str(), minted(&h)), (Some("keypool_capacity"), 2), "refused at the budget");
+}
+
+#[test]
+fn a_settle_across_a_month_end_only_ever_adds() {
+    use crate::policy::{admit, settle, true_up};
+    let nov30 = 1_796_083_199; // 2026-11-30T23:59:59Z
+    let dec1 = nov30 + 10;
+    assert_eq!((crate::policy::month_of(nov30).as_str(), crate::policy::month_of(dec1).as_str()), ("2026-11", "2026-12"));
+    let (h, _) = setup();
+    let mut s = h.seat(AGENT);
+    admit(&mut s, 1_000, nov30);
+    settle(&mut s, 500, true, dec1); // another call, already in December
+    true_up(&mut s, 1_000, 100, true, nov30, dec1); // refund dropped: it belonged to November
+    assert_eq!((s.tok_today, s.tok_month), (500, 500));
+    true_up(&mut s, 1_000, 1_300, true, nov30, dec1); // an overage is still charged, to December
+    assert_eq!((s.tok_today, s.tok_month), (800, 800));
+}

@@ -238,17 +238,25 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     // when the owner re-issued. The one lost-response re-mint checks both bounds below, before it
     // revokes anything. Replacements never take a fresh pool slot.
     let mut fresh = false;
-    let mut counts = false;
+    let counts: bool;
     let minted: u32 = get(h, MAP_INDEX, "seats_minted")?.unwrap_or(0);
     match e.state {
         EnrollState::Claimed => {
             fresh = e.replaces.is_none();
             counts = fresh;
         }
+        // MINT_STALE_SECS (120 s) is longer than the API route's maxDuration (60 s), so the crashed
+        // attempt's worker is gone and cannot record into this new attempt.
         EnrollState::Minting if now.saturating_sub(e.started_at.unwrap_or(0)) >= MINT_STALE_SECS => {
+            // The restart funds another agent, so it takes another unit of the global seat budget
+            // like every funded mint (a2a r03); the crashed attempt's slot reservation is reused.
+            if minted >= cfg.max_seats {
+                return ok(json!({"ok": false, "status": 503, "code": "keypool_capacity", "message": "Keypool has reached its testnet seat budget; ask the Keypool team"}));
+            }
             if let Some(a) = e.agent_did.take() {
                 e.pending_delete.push(a);
             }
+            counts = true;
         }
         EnrollState::Minting => {
             return ok(json!({"ok": false, "status": 409, "code": "keypool_join_in_progress", "message": "a join is already in progress; wait a minute"}));
@@ -441,8 +449,9 @@ fn owned_seat(h: &mut dyn Host, i: &SeatRef) -> Result<(Pool, Seat), String> {
     Ok((pool, seat))
 }
 
-/// Owner: check a seat out. The API deletes the T3 agent first; this makes the contract refuse
-/// too (idempotent). No invite seat is refunded; only `reissue-seat` reopens that member.
+/// Owner: check a seat out. Runs BEFORE the API deletes the T3 agent, so the contract refuses the
+/// seat even if that delete fails (a2a r03); idempotent, so the owner retries the whole revoke.
+/// No invite seat is refunded; only `reissue-seat` reopens that member.
 pub fn revoke_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let i: SeatRef = parse(input, "revoke-seat")?;
     let (pool, mut seat) = owned_seat(h, &i)?;
