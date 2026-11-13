@@ -1,5 +1,5 @@
 // Synthetic fixtures signed with a throwaway key: they test the checker's logic, not T3's format
-// (the first real report is saved verbatim by the spike's `usage` stage, AC-0 (f)).
+// (the first real report is to be saved verbatim by the spike's `usage` stage).
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { SigningKey, Wallet, keccak256 } from "ethers";

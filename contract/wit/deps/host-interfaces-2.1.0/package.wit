@@ -1,7 +1,7 @@
 // Host interfaces Keypool imports, copied (only the interfaces we use) from T3's canonical
 // `wit/deps/host-interfaces-2.1.0/package.wit` in the public Terminal-3/z-tenant-flight repository.
-// visor's older vendored copy had a `kv-store.scan` the canonical file does not, so it is not here:
-// the host must provide every function of an imported interface.
+// The canonical file also has `kv-store.scan`; it is omitted here because Keypool never calls it, so
+// the component does not import it (the host must provide every function of an imported interface).
 package host:interfaces@2.1.0;
 
 interface logging {

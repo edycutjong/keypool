@@ -324,7 +324,7 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let who = caller(h)?;
     let mut pool = load_pool(h, &i.pool)?;
     // The host stamps either the seat agent (self `invoke`) or the member named by `pii_did`: an
-    // open testnet question (AC-0 (a)), so accept both. A member resolves to their bound seat.
+    // open testnet question, so accept both. A member resolves to their bound seat.
     let agent = match get::<Seat>(h, MAP_SEATS, &who)? {
         Some(_) => who.clone(),
         None => match get::<Enrollment>(h, MAP_ENROLL, &crate::enroll::enroll_key(&pool.id, &who))? {

@@ -133,7 +133,7 @@ describe("owner actions", () => {
   const seats = { ok: true, seats: [{ agent_did: AGENT, status: "active" }] };
   const owner = () => ({ cookie: cookieFor(OWNER, [POOL], []) });
 
-  it("AC-4 revoke: deleteAgent FIRST, then revoke-seat, relayed with acting_did", async () => {
+  it("revoke: deleteAgent FIRST, then revoke-seat, relayed with acting_did", async () => {
     const { route, contract, log } = rig();
     contract.replies["pool-status"] = seats;
     const r = await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()));

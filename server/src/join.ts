@@ -29,7 +29,7 @@ interface BeginJoin {
 
 /**
  * The owner's label for a seat: a name the member types (until `getProvenEmail` is verified on
- * testnet, AC-0). Anything that looks like an email is masked to `r***@gmail.com`, so an
+ * testnet). Anything that looks like an email is masked to `r***@gmail.com`, so an
  * unmasked address is never stored.
  */
 export function seatLabel(raw: unknown): string {

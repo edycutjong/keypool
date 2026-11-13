@@ -1,4 +1,4 @@
-// AC-0 spike against T3 testnet, one stage at a time:
+// Testnet spike against T3, one stage at a time:
 //
 //   npm run spike -- handshake        # no credentials: trust anchor + encrypted session
 //   npm run spike -- admin            # tenant admin session (needs the developer key)
@@ -14,13 +14,14 @@
 //                                     # the whole core flow through the real API router (server/) on testnet:
 //                                     #   owner ticket → session → invite → member claim-seat → session → /api/join
 //                                     #   → member edge → discoverCheckDelegation → chat via the proxy → wrong model 400
-//                                     #   → cap 429 (no egress) → revoke → 401, fingerprint unchanged (AC-2/3/4)
+//                                     #   → cap 429 (no egress) → revoke → 401, fingerprint unchanged
+//                                     #   (`--keep` stops after the cap 429 and leaves the seat active for `latency`)
 //
 // Credentials are read from ~/.config/t3/keypool.env (T3_API_KEY=, optional T3_ORG_DID=),
 // never from this repo. Spike state that must persist between stages (contract name and version,
 // pool id, the seat's DIDs and its one-time API key) goes to ~/.config/t3/keypool-spike.json, mode
 // 0600, never into the repo. Emails are redacted from everything saved to evidence/; DIDs are
-// truncated in the stage summaries (`usage` saves T3's report verbatim, DIDs included).
+// truncated in the stage summaries (`usage` saves T3's report verbatim, with any DIDs it carries).
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -314,20 +315,20 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
 
     const chat = (body: unknown) => route(new Request(`${PUBLIC}/p/${pool}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` }, body: JSON.stringify(body) }));
     const hello = { model: MODEL, max_tokens: 64, messages: [{ role: "user", content: "Say hello in five words." }] };
-    await step("AC-2/3 chat via proxy → 200", () => chat(hello), (r) => r.status === 200, (r) => r.status);
-    await step("AC-3 wrong model → 400", () => chat({ ...hello, model: "not-in-pool" }), (r) => r.status === 400, (r) => r.status);
+    await step("chat via proxy → 200", () => chat(hello), (r) => r.status === 200, (r) => r.status);
+    await step("wrong model → 400", () => chat({ ...hello, model: "not-in-pool" }), (r) => r.status === 400, (r) => r.status);
     const fp0 = ((await (await route(new Request(`${PUBLIC}/api/pools/${pool}`, { headers: { cookie: ownerCookie } }))).json()) as { pool?: { fp?: string } }).pool?.fp;
     await call(`/api/pools/${pool}/caps`, { cap_req_day: 1 }, { cookie: ownerCookie });
-    await step("AC-3 over cap → 429 (refused before egress)", () => chat(hello), (r) => r.status === 429, (r) => r.status);
+    await step("over cap → 429 (refused before egress)", () => chat(hello), (r) => r.status === 429, (r) => r.status);
     await call(`/api/pools/${pool}/caps`, { cap_req_day: 40 }, { cookie: ownerCookie });
     if (keep) {
       save("flow", { stage: "flow", member_label: "team test inboxes (not external users)", owner_did: shortDid(owner.did), member_did: shortDid(member.did), pass: steps.every((s) => s.ok), kept_seat: true, steps });
       return; // seat left active for `latency`
     }
-    await step("AC-4 revoke (deleteAgent → revoke-seat)", () => call(`/api/pools/${pool}/revoke`, { agent_did: joined.agent_did }, { cookie: ownerCookie }), (r) => r.status === 200);
-    await step("AC-4 revoked seat → 401", () => chat(hello), (r) => r.status === 401, (r) => r.status);
+    await step("revoke (deleteAgent → revoke-seat)", () => call(`/api/pools/${pool}/revoke`, { agent_did: joined.agent_did }, { cookie: ownerCookie }), (r) => r.status === 200);
+    await step("revoked seat → 401", () => chat(hello), (r) => r.status === 401, (r) => r.status);
     const fp1 = ((await (await route(new Request(`${PUBLIC}/api/pools/${pool}`, { headers: { cookie: ownerCookie } }))).json()) as { pool?: { fp?: string } }).pool?.fp;
-    steps.push({ step: "AC-4 fingerprint unchanged", ok: !!fp0 && fp0 === fp1, ms: 0 });
+    steps.push({ step: "fingerprint unchanged", ok: !!fp0 && fp0 === fp1, ms: 0 });
     save("flow", { stage: "flow", member_label: "team test inboxes (not external users)", owner_did: shortDid(owner.did), member_did: shortDid(member.did), pass: steps.every((s) => s.ok), steps });
   },
 };

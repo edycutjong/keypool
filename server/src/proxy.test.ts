@@ -47,7 +47,7 @@ describe("proxy: POST chat/completions", () => {
     expect(text.trim().endsWith("data: [DONE]")).toBe(true);
   });
 
-  it("AC-3: over cap → 429 with reset headers", async () => {
+  it("over cap → 429 with reset headers", async () => {
     const { proxy } = setup({ ok: false, status: 429, code: "keypool_allowance_exhausted", message: "daily request allowance used up", reset_ms: 3_600_500 });
     const r = await proxy.chat(chatReq(), POOL);
     expect(r.status).toBe(429);
@@ -56,7 +56,7 @@ describe("proxy: POST chat/completions", () => {
     expect((await r.json()).error.type).toBe("rate_limit_error");
   });
 
-  it("AC-3: revoked → 401 and the whoami cache is dropped", async () => {
+  it("revoked → 401 and the whoami cache is dropped", async () => {
     const { proxy, contract, org } = setup();
     await proxy.chat(chatReq(), POOL);
     contract.seatReply = new InvokeError("principal deleted", 401);
@@ -67,7 +67,7 @@ describe("proxy: POST chat/completions", () => {
     expect(org.calls.filter((c) => c[0] === "whoami").length).toBe(2);
   });
 
-  it("AC-3: wrong model → 400; contract revoke refusal → 403", async () => {
+  it("wrong model → 400; contract revoke refusal → 403", async () => {
     let { proxy } = setup({ ok: false, status: 400, code: "keypool_model_not_allowed", message: "model gpt-4o is not in this pool" });
     let r = await proxy.chat(chatReq(), POOL);
     expect([r.status, (await r.json()).error.code]).toEqual([400, "keypool_model_not_allowed"]);
@@ -76,7 +76,7 @@ describe("proxy: POST chat/completions", () => {
     expect(r.status).toBe(403);
   });
 
-  it("AC-3: upstream timeout → 504 (contract-reported and invoke timeout)", async () => {
+  it("upstream timeout → 504 (contract-reported and invoke timeout)", async () => {
     let { proxy } = setup({ ok: false, status: 504, code: "keypool_upstream_unreachable", custom: {} });
     let r = await proxy.chat(chatReq(), POOL);
     expect([r.status, (await r.json()).error.code]).toEqual([504, "keypool_upstream_timeout"]);
@@ -97,7 +97,7 @@ describe("proxy: POST chat/completions", () => {
     expect((await r.json()).error.code).toBe("keypool_delegation_missing");
   });
 
-  it("AC-3/4: a revoked key on a cold cache (whoami fails) → 401 for chat and models", async () => {
+  it("a revoked key on a cold cache (whoami fails) → 401 for chat and models", async () => {
     const { proxy, org, contract } = setup();
     org.whoamiReply = new InvokeError("unknown principal", 404);
     const r = await proxy.chat(chatReq(), POOL);

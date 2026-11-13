@@ -1,5 +1,6 @@
 // The usage report behind /traction: T3's signed org usage report + activity count for a window,
-// joined with the contract's seat export. Only counts leave this function, never emails or labels.
+// joined with the contract's seat export. Keypool's own figures leave only as counts (no labels);
+// T3's signed report is included as T3 signed it, with emails redacted if any appear.
 // Internal (team / test) DIDs are excluded from Keypool's own seat counts; T3's signed report and
 // activity count are org-wide and include them (the response says so).
 import type { ContractPort, OrgPort, ServerConfig, UsageEvidence } from "./ports.js";
@@ -125,7 +126,7 @@ export async function getReport(req: Request, contract: ContractPort, org: OrgPo
       t3: usage,
       contract_version: exp.version,
       network: "T3 testnet",
-      note: "t3.check proves the report bytes hash to payload_hash and the signature recovers node_id; whether node_id belongs to the T3 node set is not checked here. traction excludes internal DIDs; T3's report and activity_count are org-wide and include them.",
+      note: "t3.check reports whether the report bytes hash to payload_hash and whether the signature recovers node_id (sig_ok is null if the signature encoding is not recognised); whether node_id belongs to the T3 node set is not checked here. traction excludes internal DIDs; T3's report and activity_count are org-wide and include them.",
     },
     200,
     { "cache-control": "public, max-age=60" },

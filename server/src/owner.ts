@@ -1,7 +1,10 @@
 // Owner actions, relayed under the admin session with `acting_did` = the cookie's DID. The API
 // checks the cookie owns the pool; the contract re-checks `acting_did` = pool.owner_did (I5).
-// Revoke and re-issue delete the T3 agent FIRST (its key stops authenticating at once), then mark
-// the contract seat; both contract calls are idempotent, so a crash in between is retried safely.
+// Revoke deletes the T3 agent first (its key stops authenticating at once), then marks the contract
+// seat. Re-issue goes the other way: the contract first (it checks the seat budget and marks the old
+// seat revoked, so the contract refuses that key), then the agent deletes; the contract keeps the
+// old agent listed for deletion until the member's next join. Both contract calls are idempotent,
+// so a crash in between is retried safely.
 import { randomBytes } from "node:crypto";
 import type { ContractPort, OrgPort, ServerConfig } from "./ports.js";
 import { err, isDeleted, json, readJson, DID_RE } from "./http.js";
@@ -76,7 +79,7 @@ export async function postOwner(req: Request, pool: string, act: Act, contract: 
       // contract refuses that key even before the agent is deleted. Both steps are idempotent.
       const out = await contract.admin<{ ok: boolean; status?: number; code?: string; message?: string; delete_agents?: string[] }>("reissue-seat", { ...base, agent_did: agent });
       if (!out.ok) return err(out.status ?? 409, out.code ?? "keypool_reissue_refused", out.message ?? "Re-issue refused.");
-      await deleteAll(org, [agent, ...(out.delete_agents ?? [])]);
+      await deleteAll(org, [...new Set([agent, ...(out.delete_agents ?? [])])]);
       return json(out);
     }
     case "kill":

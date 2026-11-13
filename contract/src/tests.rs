@@ -857,3 +857,28 @@ fn global_topup_budget_and_refused_pool_leaves_nothing() {
     let r = call(enroll::note_topup, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT, "amount": 1})).unwrap();
     assert_eq!(r["code"], "keypool_topup_budget");
 }
+
+// ---- QA round 3 (P1b) -------------------------------------------------------------------------
+
+#[test]
+fn reissue_reserves_the_global_seat_and_lists_the_old_agent_for_the_next_join() {
+    let mut h = Fake::new();
+    call(handlers::init, &mut h, json!({"org_did": ADMIN, "max_seats": 3})).unwrap();
+    let id = call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap()["pool"].as_str().unwrap().to_string();
+    call(handlers::seal_key, h.as_(OWNER), json!({"pool": id, "key": KEY})).unwrap();
+    call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE})).unwrap();
+    join(&mut h, &id, MEMBER, AGENT, 1); // minted 1
+    join(&mut h, &id, MEMBER2, AGENT2, 2); // minted 2
+    // Two re-issues while one global seat is left: the first reserves it, the second is refused
+    // up front (its seat keeps working).
+    let r = call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    assert_eq!(r["delete_agents"], json!([AGENT]));
+    let r2 = call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT2})).unwrap();
+    assert_eq!(r2["code"], "keypool_capacity");
+    assert_eq!(h.seat(AGENT2).status, SeatStatus::Active);
+    // The member's rejoin is not counted twice and deletes the old agent first.
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["delete_agents"], json!([AGENT]));
+    let minted: u32 = serde_json::from_slice(h.raw(MAP_INDEX, "seats_minted").unwrap()).unwrap();
+    assert_eq!(minted, 3);
+}

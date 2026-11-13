@@ -48,7 +48,7 @@ export interface ServerConfig {
   sessionSecret: string;
   /** Canonical contract id the member edge names, e.g. `z:<tid>:keypool`. */
   contractId: string;
-  /** Credits minted with the agent (sized to about one day of use once AC-0 (d) measures credits per call). */
+  /** Credits minted with the agent (sized to about one day of use once credits per call are measured on testnet). */
   initialCredits: number;
   /** Credits funded after the agent is recorded (the rest of the horizon); 0 = none. */
   followUpCredits: number;

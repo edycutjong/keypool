@@ -26,8 +26,11 @@ pub const INVITE_SEATS_DEFAULT: u32 = 10;
 pub const INVITE_SEATS_MAX: u32 = 50;
 /// A `minting` enrollment older than this is a crashed join and may restart.
 pub const MINT_STALE_SECS: u64 = 120;
-/// Seats per pool, counting re-issued and revoked ones (each was funded once).
+/// Fresh seats per pool (the seat history, including replaced ones, counts against it).
 pub const MAX_POOL_SEATS: usize = 60;
+/// Hard bound on a pool's seat history: re-issues and the lost-response re-mint refuse past it
+/// (before anything is revoked), so `chat`'s per-call walk over the pool's seats stays bounded.
+pub const MAX_POOL_HISTORY: usize = 90;
 
 pub fn enroll_key(pool: &str, member: &str) -> String {
     format!("{pool}:{member}")
@@ -230,15 +233,17 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if pool.killed {
         return ok(json!({"ok": false, "status": 403, "code": "keypool_pool_paused", "message": "the pool owner has paused this pool"}));
     }
-    // Which kind of mint this is decides the budget checks: a fresh join reserves a pool slot and a
-    // global seat; a re-issue (room checked when the owner re-issued) and the one lost-response
-    // re-mint replace a seat, so they never take a pool slot and are never stranded by a full pool.
+    // Which kind of mint this is decides the budget checks. A fresh join reserves a pool slot and a
+    // global seat here. A re-issue already reserved its global seat (and checked the history bound)
+    // when the owner re-issued. The one lost-response re-mint checks both bounds below, before it
+    // revokes anything. Replacements never take a fresh pool slot.
     let mut fresh = false;
     let mut counts = false;
+    let minted: u32 = get(h, MAP_INDEX, "seats_minted")?.unwrap_or(0);
     match e.state {
         EnrollState::Claimed => {
             fresh = e.replaces.is_none();
-            counts = true;
+            counts = fresh;
         }
         EnrollState::Minting if now.saturating_sub(e.started_at.unwrap_or(0)) >= MINT_STALE_SECS => {
             if let Some(a) = e.agent_did.take() {
@@ -249,6 +254,9 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
             return ok(json!({"ok": false, "status": 409, "code": "keypool_join_in_progress", "message": "a join is already in progress; wait a minute"}));
         }
         EnrollState::Bound if !e.delivered && e.remints == 0 => {
+            if minted >= cfg.max_seats || pool.seats.len() >= MAX_POOL_HISTORY {
+                return ok(json!({"ok": false, "status": 503, "code": "keypool_capacity", "message": "no room to re-mint this seat; ask the pool owner to re-issue it later"}));
+            }
             let old = e.agent_did.take().ok_or("bound enrollment without agent")?;
             let mut s = load_seat(h, &old)?;
             s.status = SeatStatus::Revoked;
@@ -265,7 +273,6 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
             return ok(json!({"ok": false, "status": 403, "code": "keypool_seat_revoked", "message": "the owner checked out your seat"}));
         }
     }
-    let minted: u32 = get(h, MAP_INDEX, "seats_minted")?.unwrap_or(0);
     if fresh {
         if pool.seats.len() + pool.reserved as usize >= MAX_POOL_SEATS {
             return ok(json!({"ok": false, "status": 409, "code": "keypool_pool_full", "message": "this pool has reached its seat limit"}));
@@ -479,10 +486,17 @@ pub fn reissue_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if !latest {
         return Err("reissue-seat: not the member's latest seat".into());
     }
-    // Check room BEFORE anything is revoked or deleted, so a re-issue is never stranded.
+    // Check room and reserve the replacement's global seat BEFORE anything is revoked or deleted,
+    // so a re-issue is never stranded and concurrent re-issues cannot overshoot the budget.
     let minted: u32 = get(h, MAP_INDEX, "seats_minted")?.unwrap_or(0);
-    if minted >= config(h)?.max_seats {
-        return ok(json!({"ok": false, "status": 503, "code": "keypool_capacity", "message": "Keypool has reached its testnet seat budget; ask the Keypool team"}));
+    if minted >= config(h)?.max_seats || pool.seats.len() >= MAX_POOL_HISTORY {
+        return ok(json!({"ok": false, "status": 503, "code": "keypool_capacity", "message": "no room to re-issue a seat (seat budget or pool history full)"}));
+    }
+    put(h, MAP_INDEX, "seats_minted", &(minted + 1))?;
+    // The old agent stays listed until the member's next join has deleted it (record-agent clears
+    // the list), so a failed delete in the owner's request is retried, not orphaned.
+    if !e.pending_delete.contains(&seat.agent_did) {
+        e.pending_delete.push(seat.agent_did.clone());
     }
     if let Some(a) = e.agent_did.clone().filter(|a| *a != seat.agent_did) {
         e.pending_delete.push(a); // an unbound re-mint in flight
