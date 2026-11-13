@@ -22,6 +22,8 @@ pub trait Host {
     fn kv_delete(&mut self, map: &str, key: &[u8]) -> Result<bool, String>;
     /// The host-stamped caller DID, normalised to `did:t3n:<40 hex>`.
     fn caller(&self) -> Option<String>;
+    /// The DID of the tenant that owns this contract, normalised the same way.
+    fn tenant_did(&self) -> String;
     /// Cluster timestamp, seconds since the Unix epoch.
     fn now_secs(&self) -> u64;
     fn http_post(&mut self, url: &str, headers: Vec<(String, String)>, body: Vec<u8>) -> Egress;

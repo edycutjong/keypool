@@ -10,6 +10,13 @@ use crate::model::{Pool, Seat, SeatStatus, UpstreamState};
 
 pub const MAX_BODY_BYTES: usize = 256 * 1024;
 pub const MAX_KEY_BYTES: usize = 512;
+/// Upper bounds an owner may set; keep every sum far from u64 overflow.
+pub const MAX_TOKENS_LIMIT: u64 = 1_000_000;
+pub const MAX_CAP: u64 = 1_000_000_000_000;
+/// Request fields forwarded upstream. Anything else (tools, response_format, provider extras such as
+/// search or thinking budgets) is dropped: it can raise the owner's cost beyond the `max_tokens` clamp.
+pub const FORWARDED_FIELDS: [&str; 10] =
+    ["model", "messages", "temperature", "top_p", "stop", "max_tokens", "stream", "presence_penalty", "frequency_penalty", "seed"];
 const SECS_PER_DAY: u64 = 86_400;
 
 /// A policy refusal. Returned to the caller as `Ok` JSON (not a WIT `Err`) so the proxy can map
@@ -73,6 +80,9 @@ pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
         return Err(Deny::new(400, "keypool_messages_missing", "content", "`messages` must not be empty"));
     }
     for m in messages {
+        if !m.is_object() || m.get("role").and_then(Value::as_str).is_none() {
+            return Err(Deny::new(400, "keypool_bad_message", "content", "each message needs a string `role`"));
+        }
         if !content_is_text(m.get("content")) {
             return Err(Deny::new(400, "keypool_unsupported_content", "content", "only text message content is supported"));
         }
@@ -87,13 +97,12 @@ pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
         Some(r) if r > 0 => r.min(pool.max_tokens),
         _ => pool.max_tokens,
     };
-    obj.remove("max_completion_tokens");
-    obj.remove("stream_options");
+    obj.retain(|k, _| FORWARDED_FIELDS.contains(&k.as_str()));
     obj.insert("max_tokens".into(), Value::from(max_tokens));
     obj.insert("stream".into(), Value::Bool(false));
 
     let body = serde_json::to_vec(&v).map_err(|_| Deny::new(400, "keypool_bad_json", "body", "cannot re-encode body"))?;
-    Ok(Normalised { body, model, max_tokens, reserve: raw.len() as u64 + max_tokens })
+    Ok(Normalised { body, model, max_tokens, reserve: (raw.len() as u64).saturating_add(max_tokens) })
 }
 
 fn content_is_text(c: Option<&Value>) -> bool {
@@ -225,7 +234,7 @@ pub fn check_allowance(pool: &Pool, seat: &Seat, reserve: u64, pool_month: u64, 
 /// carries it (never clamped down: the owner is billed the real amount), else the reserve.
 pub fn charge(code: Option<u16>, body: &[u8], reserve: u64) -> (u64, bool) {
     let ok = matches!(code, Some(c) if (200..300).contains(&c));
-    let usage = code.and_then(|_| {
+    let usage = code.filter(|c| *c < 500).and_then(|_| {
         serde_json::from_slice::<Value>(body)
             .ok()
             .and_then(|v| v.get("usage").and_then(|u| u.get("total_tokens")).and_then(Value::as_u64))
@@ -240,7 +249,7 @@ pub fn charge(code: Option<u16>, body: &[u8], reserve: u64) -> (u64, bool) {
 /// Apply one settled egress attempt to the seat.
 pub fn settle(seat: &mut Seat, tokens: u64, success: bool, now: u64) {
     roll(seat, now);
-    seat.req_today += 1;
+    seat.req_today = seat.req_today.saturating_add(1);
     seat.tok_today = seat.tok_today.saturating_add(tokens);
     seat.tok_month = seat.tok_month.saturating_add(tokens);
     seat.tok_total = seat.tok_total.saturating_add(tokens);
@@ -287,8 +296,13 @@ pub fn validate_host(host: &str) -> Result<(), &'static str> {
     if !host.contains('.') || host.starts_with('.') || host.ends_with('.') || host.contains("..") {
         return Err("host must be a fully qualified DNS name");
     }
-    if host.split('.').all(|l| l.bytes().all(|b| b.is_ascii_digit())) {
-        return Err("IP literals are not allowed");
+    // Any all-numeric or 0x-hex label: IP literals and loopback aliases such as 127.0.0.1.nip.io.
+    if host.split('.').any(|l| l.is_empty() || l.bytes().all(|b| b.is_ascii_digit()) || (l.starts_with("0x") && l.len() > 2 && l[2..].bytes().all(|b| b.is_ascii_hexdigit()))) {
+        return Err("IP-like labels are not allowed");
+    }
+    const WILDCARD_DNS: [&str; 6] = ["nip.io", "sslip.io", "xip.io", "localtest.me", "lvh.me", "traefik.me"];
+    if WILDCARD_DNS.iter().any(|d| host == *d || host.ends_with(&alloc::format!(".{d}"))) {
+        return Err("wildcard-DNS hosts are not allowed");
     }
     let lower_tail = host.rsplit('.').next().unwrap_or("");
     if matches!(lower_tail, "local" | "localhost" | "internal" | "lan") {
@@ -342,14 +356,17 @@ mod tests {
     #[test]
     fn normalise_clamps_and_forces_non_streaming() {
         let raw = body(json!({"model":"qwen3.8-flash","messages":[{"role":"user","content":"hi"}],
-            "max_completion_tokens": 5000, "max_tokens": 4000, "stream": true, "stream_options": {"include_usage": true}}));
+            "max_completion_tokens": 5000, "max_tokens": 4000, "stream": true, "stream_options": {"include_usage": true},
+            "tools": [{"type":"function"}], "enable_search": true, "temperature": 0.2}));
         let n = normalise(&raw, &pool()).unwrap();
         let out: Value = serde_json::from_slice(&n.body).unwrap();
         assert_eq!(out["max_tokens"], 1000);
         assert_eq!(out["stream"], false);
         assert!(out.get("max_completion_tokens").is_none());
+        assert!(out.get("tools").is_none() && out.get("enable_search").is_none());
         assert!(out.get("stream_options").is_none());
         assert_eq!(n.reserve, raw.len() as u64 + 1000);
+        assert_eq!(out["temperature"], 0.2);
     }
 
     #[test]
@@ -411,6 +428,7 @@ mod tests {
         assert_eq!(charge(Some(500), b"oops", 999), (999, false));
         assert_eq!(charge(None, b"", 999), (999, false));
         assert_eq!(charge(Some(400), ok, 999), (321, false));
+        assert_eq!(charge(Some(503), ok, 999), (999, false)); // 5xx: reserve, even with usage
     }
 
     #[test]
@@ -421,7 +439,8 @@ mod tests {
         assert!(validate_key(&"a".repeat(513)).is_err());
         assert_eq!(fingerprint(b"sk-abc").len(), 8);
         assert!(validate_host("dashscope-intl.aliyuncs.com").is_ok());
-        for bad in ["https://x.com", "x.com:443", "x.com/v1", "localhost", "10.0.0.1", "box.local", "X.com", "x..com"] {
+        for bad in ["https://x.com", "x.com:443", "x.com/v1", "localhost", "10.0.0.1", "box.local", "X.com", "x..com",
+                    "127.0.0.1.nip.io", "0x7f.1", "a.0x7f000001.com", "x.sslip.io", "10.0.0.1.example.com"] {
             assert!(validate_host(bad).is_err(), "{bad}");
         }
         assert!(validate_base_path("/compatible-mode/v1").is_ok());

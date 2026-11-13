@@ -50,6 +50,9 @@ mod wasm {
         fn caller(&self) -> Option<String> {
             tenant_context::calling_user_did().map(|b| did_from_bytes(&b))
         }
+        fn tenant_did(&self) -> String {
+            did_from_bytes(&tenant_context::tenant_did())
+        }
         fn now_secs(&self) -> u64 {
             tenant_context::cluster_timestamp_secs()
         }

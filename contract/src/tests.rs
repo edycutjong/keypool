@@ -24,6 +24,8 @@ struct Fake {
     now: u64,
     reply: Egress,
     sent: Vec<(String, Vec<(String, String)>, Vec<u8>)>,
+    /// Simulate a parallel call from AGENT settling while this one waits on the upstream.
+    concurrent_settle: bool,
 }
 
 impl Fake {
@@ -34,6 +36,7 @@ impl Fake {
             now: NOW,
             reply: Egress::Response { code: 200, body: br#"{"choices":[{"message":{"role":"assistant","content":"hi"}}],"usage":{"total_tokens":120}}"#.to_vec() },
             sent: vec![],
+            concurrent_settle: false,
         }
     }
     fn as_(&mut self, did: &str) -> &mut Self {
@@ -68,11 +71,20 @@ impl Host for Fake {
     fn caller(&self) -> Option<String> {
         self.caller.clone()
     }
+    fn tenant_did(&self) -> String {
+        ADMIN.into()
+    }
     fn now_secs(&self) -> u64 {
         self.now
     }
     fn http_post(&mut self, url: &str, headers: Vec<(String, String)>, body: Vec<u8>) -> Egress {
         self.sent.push((url.into(), headers, body));
+        if self.concurrent_settle {
+            let mut s: Seat = serde_json::from_slice(self.raw(MAP_SEATS, AGENT).unwrap()).unwrap();
+            crate::policy::settle(&mut s, 500, true, self.now);
+            let m = self.map(MAP_SEATS);
+            self.kv_put(&m, AGENT.as_bytes(), &serde_json::to_vec(&s).unwrap()).unwrap();
+        }
         self.reply.clone()
     }
     fn log(&mut self, _msg: &str) {}
@@ -120,6 +132,36 @@ fn init_only_once() {
     let mut h = Fake::new();
     assert!(call(handlers::init, &mut h, json!({"org_did": ADMIN})).is_ok());
     assert!(call(handlers::init, &mut h, json!({"org_did": ADMIN})).unwrap_err().contains("already"));
+}
+
+#[test]
+fn init_only_by_tenant() {
+    let mut h = Fake::new();
+    assert!(call(handlers::init, h.as_(OWNER), json!({"org_did": OWNER})).unwrap_err().contains("only the tenant"));
+}
+
+#[test]
+fn create_pool_bounds_caps() {
+    let mut h = Fake::new();
+    let mut huge = pool_input();
+    huge["max_tokens"] = json!(u64::MAX);
+    assert!(call(handlers::create_pool, h.as_(OWNER), huge).unwrap_err().contains("max_tokens"));
+}
+
+#[test]
+fn parallel_settle_is_not_lost() {
+    let (mut h, id) = setup();
+    h.concurrent_settle = true;
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let s = h.seat(AGENT);
+    assert_eq!((s.req_today, s.tok_today, s.calls_ok), (2, 620, 2));
+}
+
+#[test]
+fn seal_key_bad_input_does_not_echo() {
+    let (mut h, id) = setup();
+    let e = call(handlers::seal_key, h.as_(OWNER), json!({"pool": id, "key": 12345678901u64})).unwrap_err();
+    assert!(!e.contains("12345678901"), "{e}");
 }
 
 #[test]

@@ -19,6 +19,11 @@ fn parse<T: DeserializeOwned>(input: &[u8], f: &str) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|e| format!("{f}: bad input: {e}"))
 }
 
+/// Same, but never echoes serde's message (it can quote the offending value, e.g. a key).
+fn parse_quiet<T: DeserializeOwned>(input: &[u8], f: &str) -> Result<T, String> {
+    serde_json::from_slice(input).map_err(|_| format!("{f}: bad input"))
+}
+
 fn get<T: DeserializeOwned>(h: &mut dyn Host, tail: &str, key: &str) -> Result<Option<T>, String> {
     let map = h.map(tail);
     match h.kv_get(&map, key.as_bytes())? {
@@ -79,10 +84,14 @@ struct InitIn {
     org_did: String,
 }
 
-/// One-time setup by the tenant admin: records the admin and org DIDs.
+/// One-time setup, callable only by the tenant that owns the contract (so nobody can front-run
+/// the registration and make themselves admin): records the admin and org DIDs.
 pub fn init(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let i: InitIn = parse(input, "init")?;
     let c = caller(h)?;
+    if c != h.tenant_did() {
+        return Err("forbidden: only the tenant can initialise the contract".into());
+    }
     if get::<Config>(h, MAP_CONFIG, "main")?.is_some() {
         return Err("init: already initialised".into());
     }
@@ -122,6 +131,10 @@ pub fn create_pool(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     }
     if i.max_tokens == 0 || i.cap_req_day == 0 || i.cap_tok_day == 0 {
         return Err("create-pool: max_tokens and daily caps must be > 0".into());
+    }
+    let caps = [i.cap_req_day, i.cap_tok_day, i.cap_tok_month.unwrap_or(DEFAULT_CAP_TOK_MONTH)];
+    if i.max_tokens > policy::MAX_TOKENS_LIMIT || caps.iter().any(|c| *c > policy::MAX_CAP) {
+        return Err("create-pool: max_tokens ≤ 1,000,000 and caps ≤ 10^12".into());
     }
     let now = h.now_secs();
     let id = {
@@ -168,7 +181,7 @@ struct SealIn {
 /// Owner only (never the admin on the owner's behalf: the key travels only in the owner's own
 /// encrypted session). Stores the key in `kp-keys`; returns the fingerprint, never the key.
 pub fn seal_key(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
-    let i: SealIn = parse(input, "seal-key")?;
+    let i: SealIn = parse_quiet(input, "seal-key")?;
     let mut pool = load_pool(h, &i.pool)?;
     if caller(h)? != pool.owner_did {
         return Err("forbidden: only the pool owner can seal its key".into());
@@ -278,7 +291,10 @@ struct ChatIn {
 
 /// A seat agent calls for its member: checks → read sealed key → `http` POST → settle.
 pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
-    let i: ChatIn = parse(input, "chat")?;
+    if input.len() > policy::MAX_BODY_BYTES + 1024 {
+        return Err("chat: request too large (256 KiB body limit)".into());
+    }
+    let i: ChatIn = parse_quiet(input, "chat")?;
     let agent = caller(h)?;
     let mut pool = load_pool(h, &i.pool)?;
     let Some(mut seat) = get::<Seat>(h, MAP_SEATS, &agent)? else {
@@ -330,6 +346,10 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     };
     drop(key);
     let (tokens, success) = policy::charge(code, &body, n.reserve);
+    // Re-read the seat after egress: another call from the same seat may have settled while this
+    // one waited on the upstream, and writing back the pre-egress copy would erase its charge.
+    // (T3 re-runs a transaction whose writes contend, so the read-modify-write below is atomic.)
+    let mut seat = get::<Seat>(h, MAP_SEATS, &agent)?.ok_or("seat vanished during the call")?;
     policy::settle(&mut seat, tokens, success, now);
     put(h, MAP_SEATS, &seat.agent_did.clone(), &seat)?;
     if matches!(code, Some(401) | Some(403)) {
