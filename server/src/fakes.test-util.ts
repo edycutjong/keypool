@@ -1,5 +1,5 @@
 // Test doubles for the two ports: every call is recorded in order, so tests assert sequencing
-// (e.g. deleteAgent BEFORE revoke-seat) as well as results.
+// (e.g. revoke-seat BEFORE deleteAgent) as well as results.
 import type { ContractPort, MintedSeat, OrgPort, ServerConfig } from "./ports.js";
 import { sign } from "./session.js";
 

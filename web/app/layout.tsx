@@ -7,7 +7,7 @@ const display = Bodoni_Moda({ subsets: ["latin"], style: ["normal", "italic"], d
 const body = Instrument_Sans({ subsets: ["latin"], display: "swap", variable: "--f-body" });
 const data = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "600"], display: "swap", variable: "--f-data" });
 
-const card = { url: "/landing/og.png?v=1", width: 1200, height: 630, alt: "Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out." };
+const card = { url: "/landing/og.png?v=2", width: 1200, height: 630, alt: "Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out." };
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://keypool.vercel.app"),

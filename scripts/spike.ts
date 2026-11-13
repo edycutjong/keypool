@@ -325,7 +325,7 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
       save("flow", { stage: "flow", member_label: "team test inboxes (not external users)", owner_did: shortDid(owner.did), member_did: shortDid(member.did), pass: steps.every((s) => s.ok), kept_seat: true, steps });
       return; // seat left active for `latency`
     }
-    await step("revoke (deleteAgent → revoke-seat)", () => call(`/api/pools/${pool}/revoke`, { agent_did: joined.agent_did }, { cookie: ownerCookie }), (r) => r.status === 200);
+    await step("revoke (revoke-seat → deleteAgent)", () => call(`/api/pools/${pool}/revoke`, { agent_did: joined.agent_did }, { cookie: ownerCookie }), (r) => r.status === 200);
     await step("revoked seat → 401", () => chat(hello), (r) => r.status === 401, (r) => r.status);
     const fp1 = ((await (await route(new Request(`${PUBLIC}/api/pools/${pool}`, { headers: { cookie: ownerCookie } }))).json()) as { pool?: { fp?: string } }).pool?.fp;
     steps.push({ step: "fingerprint unchanged", ok: !!fp0 && fp0 === fp1, ms: 0 });

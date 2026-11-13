@@ -4,21 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Keypool: share one API key, members never see it (Terminal 3 testnet)</title>
-<meta name="description" content="Share one LLM API key with your team or class. Each person signs in with an email code and gets their own capped seat. The key stays sealed in a Terminal 3 contract. Testnet.">
+<meta name="description" content="Share one LLM API key with your team or class: each person signs in with an email code and gets a capped seat. The key stays sealed. Terminal 3 testnet.">
+<meta name="author" content="edycutjong">
 <link rel="canonical" href="https://keypool.vercel.app/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Keypool">
 <meta property="og:title" content="Your team's API key finally leaves the group chat.">
 <meta property="og:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
 <meta property="og:url" content="https://keypool.vercel.app/">
-<meta property="og:image" content="https://keypool.vercel.app/landing/og.png?v=1">
+<meta property="og:image" content="https://keypool.vercel.app/landing/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Your team's API key finally leaves the group chat.">
 <meta name="twitter:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
-<meta name="twitter:image" content="https://keypool.vercel.app/landing/og.png?v=1">
+<meta name="twitter:image" content="https://keypool.vercel.app/landing/og.png?v=2">
 <meta name="theme-color" content="#F4EFE4">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/landing/fonts/bodoni-moda-normal-400-800.woff2" as="font" type="font/woff2" crossorigin>
@@ -53,7 +54,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible,pre:focus-visible{out
 .slip{background:var(--paper-dark);color:var(--card);font-size:14px;line-height:1.45}
 .slip .wrap{display:flex;gap:10px;align-items:center;padding-top:9px;padding-bottom:9px}
 .slip .dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--brass)}
-.slip[data-live="false"] .dot{background:var(--before)}
+.slip[data-live="false"] .dot{background:var(--card);box-shadow:inset 0 0 0 2px var(--brass)}
 .slip[data-live="true"] .dot{background:#5FAE8E}
 .slip a{color:var(--card)}
 
@@ -61,29 +62,29 @@ a:focus-visible,button:focus-visible,summary:focus-visible,pre:focus-visible{out
 header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:14px;padding-bottom:14px}
 .brand{font:italic 700 27px/1 var(--font-display);text-decoration:none;display:inline-flex;align-items:center;gap:10px;min-height:44px}
 .brand svg{width:26px;height:26px}
-.brand{transition:color .18s ease}.brand:hover{color:var(--after)}
-main a:not(.btn):hover,.slip a:hover{color:var(--after);text-decoration-thickness:2px}
+.brand{transition:color .18s ease}.brand:hover{color:var(--brass)}
+main a:not(.btn):hover,.slip a:hover{text-decoration-thickness:2px;text-decoration-color:var(--brass)}
 header.top nav{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
 header.top nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;text-decoration:none;font-size:15px;border-radius:var(--radius);transition:background .18s ease,color .18s ease}
 header.top nav a:hover{background:var(--desk)}
 header.top nav a.pill{background:var(--ink);color:var(--card);margin-left:8px}
-header.top nav a.pill:hover{background:var(--after)}
+header.top nav a.pill:hover{background:var(--ink-2)}
 
 /* hero */
 .hero{position:relative;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
   background:radial-gradient(ellipse 50% 70% at 78% 45%,rgba(167,123,44,.16),transparent 70%),
              repeating-linear-gradient(0deg,transparent 0 35px,rgba(167,123,44,.11) 35px 36px),var(--bg)}
-.hero::before{content:"";position:absolute;top:0;bottom:0;left:max(20px,calc(50% - 600px));border-left:2px solid rgba(194,65,12,.18);pointer-events:none}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:56px;align-items:center;padding-top:72px;padding-bottom:76px}
+.hero::before{content:"";position:absolute;top:0;bottom:0;left:max(20px,calc(50% - 600px));border-left:2px solid rgba(167,123,44,.30);pointer-events:none}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:56px;align-items:center;padding-top:48px;padding-bottom:64px}
 .eyebrow{font:600 12px/1.2 var(--font-body);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
-.eyebrow b{color:var(--after);font-weight:600}
-h1{font:500 clamp(42px,5.4vw,78px)/1.03 var(--font-display);letter-spacing:-.012em;margin:0 0 24px;text-wrap:balance}
+.eyebrow b{color:var(--ink);font-weight:700}
+h1{font:500 clamp(40px,5vw,72px)/1.03 var(--font-display);letter-spacing:-.012em;margin:0 0 24px;text-wrap:balance}
 h1 em{font-style:italic;font-weight:600;background:linear-gradient(transparent 60%,rgba(167,123,44,.30) 60%,rgba(167,123,44,.30) 92%,transparent 92%);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .04em}
 .sub{font-size:19px;line-height:1.6;color:var(--ink-2);max-width:33em;margin:0 0 30px}
 .sub b{font:italic 700 1.3em/1 var(--font-display);color:var(--ink)}
 .cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .btn{min-height:50px;display:inline-flex;align-items:center;gap:10px;padding:0 24px;border-radius:var(--radius);text-decoration:none;font-weight:600;font-size:16px;border:1.5px solid var(--ink);background:var(--ink);color:var(--card);transition:transform .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease;cursor:pointer}
-.btn:hover{background:var(--after);border-color:var(--after);transform:translateY(-2px);box-shadow:0 8px 18px -10px rgba(30,91,71,.7)}
+.btn:hover{background:var(--ink-2);border-color:var(--ink-2);transform:translateY(-2px);box-shadow:0 10px 18px -10px rgba(31,27,22,.7),inset 0 -2px 0 var(--brass)}
 .btn:active{transform:translateY(0)}
 .btn.alt{background:transparent;color:var(--ink)}
 .btn.alt:hover{background:var(--desk);color:var(--ink);border-color:var(--ink);box-shadow:none}
@@ -100,7 +101,7 @@ h1 em{font-style:italic;font-weight:600;background:linear-gradient(transparent 6
 .stamp.sealed{color:var(--after)}.stamp.void{color:var(--void);background:rgba(251,248,241,.92)}
 .rack{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .hole{position:relative;aspect-ratio:1/0.92;background:var(--hole);border-radius:5px;box-shadow:inset 0 7px 12px rgba(31,27,22,.28),inset 0 -1px 0 rgba(255,255,255,.4);display:flex;justify-content:center;overflow:hidden}
-.hole .no{position:absolute;left:8px;bottom:6px;font:600 10px/1 var(--font-data);color:rgba(31,27,22,.45);letter-spacing:.06em}
+.hole .no{position:absolute;left:8px;bottom:6px;font:600 10.5px/1 var(--font-data);color:#4A4236;letter-spacing:.06em}
 .hook{position:absolute;top:9%;width:8px;height:8px;border-radius:50%;background:#7A6A4C;box-shadow:0 1px 0 rgba(255,255,255,.4)}
 .fob{position:absolute;top:13%;width:44%;height:72%;border-radius:var(--radius-fob);transform-origin:50% 4%;
   background:radial-gradient(circle at 34% 28%,#E2C27E 0,var(--brass) 52%,#77561A 100%);box-shadow:0 7px 10px -3px rgba(31,27,22,.45),inset 0 -3px 6px rgba(60,40,10,.35);
@@ -160,10 +161,11 @@ h2 em{font-style:italic;font-weight:600}
 .entry p{margin:0;max-width:40em}
 .entry .tag{font:12.5px/1.7 var(--font-data);color:var(--muted)}
 .entry .tag span{display:inline-block;border:1px solid var(--rule);border-radius:4px;padding:0 6px;margin:0 4px 4px 0;background:var(--card)}
+.caveat{font-size:14px;color:var(--muted);margin:16px 0 0}
 .entry p small{display:block;color:var(--muted);font-size:14px;margin-top:6px}
 
 /* demo pair */
-.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px;align-items:start}
+.pair{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:28px;align-items:start}
 .seat{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:24px;box-shadow:0 24px 50px -36px rgba(31,27,22,.5)}
 .seat-head{display:flex;align-items:center;gap:16px;margin-bottom:16px}
 .seat-fob{flex:none;width:46px;height:68px;border-radius:999px;background:radial-gradient(circle at 34% 28%,#E2C27E 0,var(--brass) 52%,#77561A 100%);display:grid;place-items:center;font:italic 700 20px var(--font-display);color:#2A1F0C;position:relative;box-shadow:0 6px 10px -4px rgba(31,27,22,.5)}
@@ -175,11 +177,11 @@ h2 em{font-style:italic;font-weight:600}
 .tabs button{min-height:44px;padding:0 14px;font:600 14px var(--font-body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;transition:color .15s ease,border-color .15s ease}
 .tabs button:hover{color:var(--ink);background:rgba(167,123,44,.10)}
 .tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
-.seat pre{margin:0;background:var(--bg);border:1px solid var(--rule);border-radius:var(--radius);padding:14px;font-size:13px;line-height:1.6;overflow-x:auto;white-space:pre;min-height:150px}
+.seat pre{margin:0;background:var(--bg);border:1px solid var(--rule);border-radius:var(--radius);padding:14px;font-size:12.5px;line-height:1.6;overflow-x:auto;white-space:pre;min-height:150px}
 .seat .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 .seat .row small{color:var(--muted);font-size:13px;max-width:30em}
 .copy{min-height:44px;padding:0 16px;font:600 14px var(--font-body);border:1.5px solid var(--ink);background:var(--ink);color:var(--card);border-radius:var(--radius);cursor:pointer;transition:background .15s ease,transform .15s ease}
-.copy:hover{background:var(--after);border-color:var(--after);transform:translateY(-1px)}
+.copy:hover{background:var(--ink-2);border-color:var(--ink-2);transform:translateY(-1px);box-shadow:inset 0 -2px 0 var(--brass)}
 .term{background:var(--paper-dark);color:#EDE5D4;border-radius:12px;overflow:hidden;box-shadow:0 30px 60px -36px rgba(31,27,22,.8)}
 .term-bar{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid #3A332A;font:12px var(--font-data);color:#B8AD98}
 .term pre{margin:0;padding:18px 18px 8px;font:13.5px/1.75 var(--font-data);white-space:pre;overflow-x:auto}
@@ -197,8 +199,7 @@ h2 em{font-style:italic;font-weight:600}
 .honest .lede{color:#D6CCB8}
 .limits{list-style:none;margin:0;padding:0;border-top:1px solid #4A4236}
 .limits li{display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:22px 0;border-bottom:1px solid #4A4236;align-items:baseline}
-.limits .stamp{color:#E9A79C;justify-self:start}
-.limits .stamp.g{color:#9BD3B9}
+.limits .stamp{color:#E2C27E;justify-self:start}
 .limits q{font:italic 500 clamp(20px,2vw,26px)/1.4 var(--font-display);quotes:"\201C" "\201D"}
 .limits cite{display:block;font:normal 12.5px/1.5 var(--font-data);color:#B8AD98;margin-top:8px}
 .limits p{margin:0;color:#E6DDCB;max-width:44em}
@@ -227,7 +228,7 @@ h2 em{font-style:italic;font-weight:600}
 .faq details:first-of-type{border-top:2px solid var(--ink)}
 .faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:20px 0;font:600 21px/1.3 var(--font-display);min-height:44px;transition:color .15s ease}
 .faq summary::-webkit-details-marker{display:none}
-.faq summary:hover{color:var(--after)}
+.faq summary:hover{color:var(--brass)}
 .faq summary::after{content:"+";font:400 28px/1 var(--font-display);color:var(--brass);transition:transform .2s ease}
 .faq details[open] summary::after{transform:rotate(45deg)}
 .faq details p{margin:0 0 20px;max-width:44em;color:var(--ink-2)}
@@ -248,7 +249,7 @@ footer.foot a:hover{color:var(--ink)}
 @media (max-width:1080px){
   .hero .wrap{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:36px;padding-bottom:44px}
   .hero-copy{display:contents}
-  .hero .eyebrow{order:1;margin:0}.hero h1{order:2;margin:0}.hero .cta{order:3}.desk{order:4}.hero .sub{order:5;margin:0}
+  .hero .eyebrow{order:1;margin:0}.hero h1{order:2;margin:0}.hero .sub{order:3;margin:0}.hero .cta{order:4}.desk{order:5}
   .receipts .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rc:nth-child(3){border-left:0;padding-left:0}
   .rc:nth-child(n+3){border-top:1px solid var(--rule)}
@@ -262,7 +263,7 @@ footer.foot a:hover{color:var(--ink)}
   .keybox{padding:10px 12px;margin-bottom:12px}.keybox .lbl{font-size:20px}.keybox .lbl small{display:none}
   .keybox .stamp{font-size:10.5px;padding:5px 7px 4px;letter-spacing:.12em}
   .rack{gap:8px}.hole{aspect-ratio:1/0.82}
-  .hole .stamp{font-size:8.5px;letter-spacing:.07em;padding:4px 5px 3px}.hole.out .no{display:none}
+  .hole .stamp{font-size:9.5px;letter-spacing:.06em;padding:4px 5px 3px}.hole.out .no{display:none}
   .eyebrow .who{display:none}
   .slip{font-size:13px}
   .hole:nth-child(n+7){display:none}
@@ -313,7 +314,7 @@ footer.foot a:hover{color:var(--ink)}
       <p class="sub">Paste it once. Keypool seals it in a Terminal 3 contract and hands out seats: up to <b>60</b> per pool, each with its own email sign-in, its own seat key and a daily cap. Check one person out and the key stays sealed.</p>
       <div class="cta">
         <a class="btn" href="/pool/new">Create a pool</a>
-        <a class="btn alt" href="#members">I have an invite</a>
+        <a class="btn alt" href="#invite">I have an invite</a>
         <span class="note">No wallet. Members sign in with an email code.</span>
       </div>
     </div>
@@ -348,7 +349,7 @@ footer.foot a:hover{color:var(--ink)}
 
 <section class="receipts" aria-label="Receipts">
   <div class="wrap">
-    <div class="rc"><div class="n"><span class="count" data-to="134">134</span></div><p class="l">tests passing: contract 66, T3 layer 12, server 49, web 7</p><p class="p">README.md · run in CI on every push</p></div>
+    <div class="rc"><div class="n"><span class="count" data-to="134">134</span></div><p class="l">tests passing: contract 66, T3 layer 12, server 49, web 7</p><p class="p">README.md · last green CI run: 66 · 12 · 49 · 7</p></div>
     <div class="rc"><div class="n"><span class="count" data-to="268">268</span><small>ms</small></div><p class="l">Terminal 3 testnet handshake, trust anchor checked</p><p class="p">evidence/spike-handshake.json</p></div>
     <div class="rc"><div class="n"><span class="count" data-to="60">60</span></div><p class="l">seats per pool, at most</p><p class="p">contract/src/enroll.rs · MAX_POOL_SEATS</p></div>
     <div class="rc"><div class="n"><span>0</span></div><p class="l">contract functions that return the key</p><p class="p">contract/src/tests.rs · export-list test</p></div>
@@ -376,11 +377,12 @@ footer.foot a:hover{color:var(--ink)}
       </svg>
     </figure>
     <div class="register">
-      <div class="entry"><span class="num">01</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="14" y="20" width="52" height="34" rx="4" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/><path d="M14 30h52" stroke="#1F1B16" stroke-width="1.5"/><circle cx="40" cy="42" r="7" fill="#1E5B47"/><path d="M37 42l2 2 4-4" stroke="#FBF8F1" stroke-width="1.6" fill="none"/><path d="M72 10c8 0 12 6 8 12" stroke="#6B6355" stroke-width="1.5" fill="none" stroke-dasharray="3 3"/><path d="M78 24l2-3 3 2" stroke="#6B6355" stroke-width="1.5" fill="none"/><rect x="66" y="4" width="22" height="9" rx="2" fill="none" stroke="#A77B2C" stroke-width="1.8"/></svg><h3>Seal</h3></div><p>The owner signs in with an email code and pastes the key once. It travels from their browser, inside an encrypted Terminal 3 session, into a contract-only map.</p><span class="tag"><span>tenant.maps.create</span><span>authenticate</span></span></div>
-      <div class="entry"><span class="num">02</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="8" y="16" width="46" height="32" rx="3" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/><path d="M8 18l23 16 23-16" fill="none" stroke="#1F1B16" stroke-width="1.6"/><ellipse cx="74" cy="34" rx="11" ry="17" fill="#A77B2C"/><circle cx="74" cy="22" r="3" fill="#F4EFE4"/><path d="M58 32h6" stroke="#6B6355" stroke-width="1.6" stroke-dasharray="2 2"/></svg><h3>Seat</h3></div><p>The owner shares one invite link. Each member signs in with an email code, no wallet, and gets their own Terminal 3 agent, funded with test credits, and a seat key.</p><span class="tag"><span>createAgent</span><span>fundAgent</span><span>addDelegationGrants</span></span></div>
+      <div class="entry"><span class="num">01</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="14" y="20" width="52" height="34" rx="4" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/><path d="M14 30h52" stroke="#1F1B16" stroke-width="1.5"/><circle cx="40" cy="42" r="7" fill="#1E5B47"/><path d="M37 42l2 2 4-4" stroke="#FBF8F1" stroke-width="1.6" fill="none"/><path d="M72 10c8 0 12 6 8 12" stroke="#6B6355" stroke-width="1.5" fill="none" stroke-dasharray="3 3"/><path d="M78 24l2-3 3 2" stroke="#6B6355" stroke-width="1.5" fill="none"/><rect x="66" y="4" width="22" height="9" rx="2" fill="none" stroke="#A77B2C" stroke-width="1.8"/></svg><h3>Seal</h3></div><p>The owner signs in with an email code and pastes the key once. It travels from their browser, inside an encrypted Terminal 3 session, into a contract-only map.<small>The map is created once, at deploy, by Keypool's tenant: <span class="mono">tenant.maps.create</span>.</small></p><span class="tag"><span>authenticate</span><span>executeAndDecode · seal-key</span></span></div>
+      <div class="entry"><span class="num">02</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="8" y="16" width="46" height="32" rx="3" fill="#FBF8F1" stroke="#1F1B16" stroke-width="2"/><path d="M8 18l23 16 23-16" fill="none" stroke="#1F1B16" stroke-width="1.6"/><ellipse cx="74" cy="34" rx="11" ry="17" fill="#A77B2C"/><circle cx="74" cy="22" r="3" fill="#F4EFE4"/><path d="M58 32h6" stroke="#6B6355" stroke-width="1.6" stroke-dasharray="2 2"/></svg><h3>Seat</h3></div><p>The owner shares one invite link. Each member signs in with an email code, no wallet, and gets their own Terminal 3 agent, created with its own test credits, and a seat key.</p><span class="tag"><span>createAgent · initialCredits</span><span>addDelegationGrants</span></span></div>
       <div class="entry"><span class="num">03</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><path d="M6 32h22" stroke="#1F1B16" stroke-width="2"/><path d="M24 27l5 5-5 5" fill="none" stroke="#1F1B16" stroke-width="2"/><path d="M34 46a14 14 0 0 1 28 0" fill="none" stroke="#6B6355" stroke-width="2"/><path d="M48 46l7-9" stroke="#A77B2C" stroke-width="2.4" stroke-linecap="round"/><circle cx="48" cy="46" r="2.6" fill="#1F1B16"/><path d="M66 32h22" stroke="#1F1B16" stroke-width="2"/><path d="M84 27l5 5-5 5" fill="none" stroke="#1F1B16" stroke-width="2"/></svg><h3>Call</h3></div><p>Members point curl or a Chat Completions client at the pool's base URL. The contract checks the seat's daily cap and the pool's monthly cap, then makes the one upstream call.</p><span class="tag"><span>invoke</span><span>WIT http</span><span>kv-store</span></span></div>
-      <div class="entry"><span class="num">04</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="20" y="6" width="44" height="52" rx="4" fill="#D3C5AA"/><circle cx="42" cy="14" r="2.6" fill="#7A6A4C"/><g transform="rotate(-4 46 40)"><rect x="18" y="33" width="56" height="14" rx="2" fill="#FBF8F1" stroke="#8E2A1E" stroke-width="2"/><path d="M24 40h44" stroke="#8E2A1E" stroke-width="2" stroke-dasharray="5 3"/></g></svg><h3>Check out</h3></div><p>Revoking a member marks the seat in the contract, then deletes their agent. It is designed to stop them at their next call, and the sealed key does not change.<small>Tested offline against an in-memory host; not yet run on testnet.</small></p><span class="tag"><span>deleteAgent</span></span></div>
+      <div class="entry"><span class="num">04</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="20" y="6" width="44" height="52" rx="4" fill="#D3C5AA"/><circle cx="42" cy="14" r="2.6" fill="#7A6A4C"/><g transform="rotate(-4 46 40)"><rect x="18" y="33" width="56" height="14" rx="2" fill="#FBF8F1" stroke="#8E2A1E" stroke-width="2"/><path d="M24 40h44" stroke="#8E2A1E" stroke-width="2" stroke-dasharray="5 3"/></g></svg><h3>Check out</h3></div><p>Revoking a member marks the seat in the contract, then deletes their agent. It is designed to stop them at their next call, and the sealed key does not change.</p><span class="tag"><span>deleteAgent</span></span></div>
     </div>
+    <p class="caveat">All four steps are built and tested offline (the contract against an in-memory host, the API against fakes); none has run on testnet yet.</p>
   </div>
 </section>
 
@@ -391,22 +393,22 @@ footer.foot a:hover{color:var(--ink)}
     <p class="lede">A member never sees the provider key. They get a seat card with a base URL and their own seat key, and paste one of these.</p>
     <div class="pair">
       <div class="seat">
-        <div class="seat-head"><div class="seat-fob" aria-hidden="true"><span>04</span></div><div><b>Your seat</b><small>what a member pastes; placeholders stand in for the pool id and seat key</small></div></div>
+        <div class="seat-head"><div class="seat-fob" aria-hidden="true"><span>04</span></div><div><b>Your seat</b><small>what a member pastes; POOL_ID, MODEL and the seat key are placeholders</small></div></div>
         <div class="tabs" role="tablist" aria-label="Snippet">
           <button role="tab" id="tab-curl" aria-selected="true" aria-controls="snip" data-tab="curl">curl</button>
           <button role="tab" id="tab-python" aria-selected="false" aria-controls="snip" data-tab="python" tabindex="-1">Python</button>
           <button role="tab" id="tab-env" aria-selected="false" aria-controls="snip" data-tab="env" tabindex="-1">.env</button>
         </div>
 <pre id="snip" role="tabpanel" aria-labelledby="tab-curl" tabindex="0">curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \
-  -H "Authorization: Bearer YOUR_SEAT_KEY" \
+  -H "Authorization: Bearer $SEAT_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}'</pre>
-        <div class="row"><small>Text only and not streamed: a reply comes back whole, within 30 s.</small><button class="copy" id="copy" type="button">Copy</button></div>
+        <div class="row"><small>Text only and not streamed: a reply comes back whole, or the call times out at T3's 30 s egress limit.</small><button class="copy" id="copy" type="button">Copy</button></div>
       </div>
       <div class="term" id="term">
         <div class="term-bar"><span>what Terminal 3 testnet answered</span><span>2026-11-13 16:55 UTC</span></div>
 <pre><span class="line"><span class="c">$</span> npm run spike -- handshake</span><span class="line"><span class="k">env           </span>testnet</span><span class="line"><span class="k">node          </span>cn-api.sg.testnet.t3n.terminal3.io</span><span class="line"><span class="k">trust anchor  </span>unsafe: false · 3 expected peer ids</span><span class="line"><span class="k">load_wasm     </span>   28 ms</span><span class="line"><span class="k">trust_anchor  </span>  331 ms</span><span class="line"><span class="k">handshake     </span>  268 ms</span><span class="line"><span class="k">result        </span><span class="ok">ok</span> · sdk 5.32.0</span></pre>
-        <p class="term-note">Re-set from <span class="mono">evidence/spike-handshake.json</span> (our layout, its values). This is the only testnet run so far: the member call above has not run on testnet yet.</p>
+        <p class="term-note">Re-set from <span class="mono">evidence/spike-handshake.json</span> (our layout, its values). This is the only testnet handshake so far: the member call above has not run on testnet yet.</p>
       </div>
     </div>
   </div>
@@ -421,7 +423,7 @@ footer.foot a:hover{color:var(--ink)}
       <li><span class="stamp">Verified email</span><div><q>An email code proves control of an inbox only.</q><cite>README · Honest limits</cite></div></li>
       <li><span class="stamp">Not streamed</span><div><q>A reply is returned whole, within T3's 30 s egress bound</q><cite>README · Honest limits</cite></div></li>
       <li><span class="stamp">Soft caps</span><div><q>Caps are soft under parallel calls. Counters settle after the reply.</q><cite>README · Honest limits · so owners should also set a spend limit at their provider</cite></div></li>
-      <li><span class="stamp g">Who can read it</span><div><p>Members never see the key, and Keypool's web server never receives it in the clear. Keypool's own Terminal 3 tenant account administers the contract-only map, so it could read or replace the entry: owners trust Keypool's published contract, its tenant account and Terminal 3's enclave.</p></div></li>
+      <li><span class="stamp">Who can read it</span><div><p>Members never see the key, and Keypool's web server never receives it in the clear. Keypool's own Terminal 3 tenant account administers the contract-only map, so it could read or replace the entry: owners trust Keypool's published contract, its tenant account and Terminal 3's enclave.</p></div></li>
     </ul>
   </div>
 </section>
@@ -431,7 +433,7 @@ footer.foot a:hover{color:var(--ink)}
     <div>
       <p class="kicker">The register</p>
       <h2>Usage is counted from <em>signed reports,</em> not from us.</h2>
-      <p class="lede" style="margin-bottom:24px">The traction page counts external members (registered, active, repeat) from files a daily snapshot commits to the repo, each holding Terminal 3's signed usage report with emails redacted. Team and test accounts are counted apart. Today it is empty: no snapshot has run, and nothing on it is simulated.</p>
+      <p class="lede" style="margin-bottom:24px">The traction page counts external members (registered, active, repeat) from files the repo's usage-snapshot script writes to <span class="mono">evidence/usage/</span>, meant to run daily and be committed, each holding Terminal 3's signed usage report with emails redacted. Team and test accounts are counted apart. Today it is empty: no snapshot has run, and nothing on it is simulated.</p>
       <a class="btn alt" href="/traction">Open the traction page</a>
     </div>
     <figure class="shot">
@@ -452,9 +454,9 @@ footer.foot a:hover{color:var(--ink)}
         <ol><li>Sign in with your email code.</li><li>Paste the key once, set a daily cap per seat.</li><li>Share one invite link in your group chat.</li></ol>
         <a class="btn" href="/pool/new">Create a pool</a>
       </div>
-      <div class="door">
+      <div class="door" id="invite">
         <h3>You have an invite</h3>
-        <p>Open the link on the laptop where you code; the invite works on a phone too, but the seat key belongs on the laptop.</p>
+        <p>Open the link your owner sent on the laptop where you code: that is where the seat key belongs.</p>
         <ol><li>Sign in with the email code.</li><li>Copy the base URL and your seat key.</li><li>Call it from curl or your Chat Completions client.</li></ol>
         <a class="btn alt" href="#faq">Questions first</a>
       </div>
@@ -468,7 +470,7 @@ footer.foot a:hover{color:var(--ink)}
     <div class="faq">
       <details><summary>Can my members see the key?</summary><p>No. A member holds a seat key, which reaches only their own capped seat. The provider key stays in the contract-only map, and the contract makes the upstream call.</p></details>
       <details><summary>Does the key pass through Keypool's server?</summary><p>Not in the clear. Terminal 3 testnet only accepts browsers from its own site, so this site relays your Terminal 3 session; the session is encrypted end to end by the Terminal 3 SDK, so the relay carries ciphertext. Seat keys do pass through our proxy on every call, and they never include the provider key.</p></details>
-      <details><summary>Is it live?</summary><p>It runs on Terminal 3 testnet with test credits. Sign-in stays switched off until this deployment has its Terminal 3 developer key; the strip at the top of this page reads the live status.</p></details>
+      <details><summary>Is it live?</summary><p>Not yet. The app is deployed, but sign-in stays off until this deployment has its Terminal 3 developer key, and the contract is not registered on testnet yet. The one thing that has run on Terminal 3 testnet is the handshake shown above. Once sign-in opens, credits are test credits. The strip at the top of this page reads the live status.</p></details>
       <details><summary>Which clients work?</summary><p>curl and clients that let you set a base URL for the Chat Completions API; the seat card gives curl, Python and .env snippets. Text only: tool and function calls are refused, and replies are not streamed.</p></details>
       <details><summary>What happens when I check someone out?</summary><p>The contract marks their seat revoked and their Terminal 3 agent is deleted, so their next call is refused. The key does not change, so nobody else needs a new one. This is tested offline; it has not run on testnet yet.</p></details>
       <details><summary>Am I allowed to share my key?</summary><p>That depends on your provider's terms, and the owner answers to them: creating a pool asks you to tick a box saying so. Keypool does not make sharing allowed.</p></details>
@@ -498,7 +500,7 @@ footer.foot a:hover{color:var(--ink)}
   // live status from /api/config
   var slip = document.getElementById("status"), st = document.getElementById("status-text");
   fetch("/api/config", {cache:"no-store"}).then(function(r){ return r.json(); }).then(function(c){
-    if (c.configured === true) { slip.dataset.live = "true"; st.innerHTML = "<strong>Live on Terminal 3 testnet.</strong> Sign-in is open. Credits are test credits."; }
+    if (c.configured === true) { slip.dataset.live = "true"; st.innerHTML = "<strong>Terminal 3 testnet.</strong> Sign-in is switched on for this deployment. Credits are test credits."; }
     else if (c.configured === false) { slip.dataset.live = "false"; st.innerHTML = "<strong>Not live yet.</strong> No Terminal 3 developer key on this deployment, so sign-in, pools and seats are off. Nobody has used it yet."; }
   }).catch(function(){});
 
@@ -527,7 +529,7 @@ footer.foot a:hover{color:var(--ink)}
 
   // seat card tabs + copy
   var S = {
-    curl: 'curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \\\n  -H "Authorization: Bearer YOUR_SEAT_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}\'',
+    curl: 'curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \\\n  -H "Authorization: Bearer $SEAT_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}\'',
     python: 'from openai import OpenAI\nclient = OpenAI(base_url="https://keypool.vercel.app/p/POOL_ID/v1", api_key="YOUR_SEAT_KEY")\nr = client.chat.completions.create(model="MODEL", messages=[{"role": "user", "content": "Say hello"}])\nprint(r.choices[0].message.content)',
     env: 'OPENAI_BASE_URL=https://keypool.vercel.app/p/POOL_ID/v1\nOPENAI_API_KEY=YOUR_SEAT_KEY'
   };

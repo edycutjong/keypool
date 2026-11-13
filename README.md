@@ -31,7 +31,7 @@ Architecture diagram and reproduce steps: [DEMO.md](DEMO.md).
 | `tenant.maps.create`, `tenant.contracts.register` | contract-only map for the sealed key, contract deploy (`scripts/spike.ts deploy`) |
 | `invoke` (seat key), `executeAndDecode` (admin) | `invoke` for every proxied `chat` / `seat-status` call; `executeAndDecode` for lifecycle actions |
 | WIT `http`, `kv-store`, `tenant-context` (inside the contract) | upstream egress, caps and counters, caller identity and time |
-| `fundAgent` | seat credits at join, owner top-ups |
+| `fundAgent` | owner top-ups (and optional follow-up credits at join, off by default; a new seat's credits come from `createAgent` `initialCredits`) |
 | `deleteAgent` | revoke and re-issue |
 | `getActivityLog` | per-seat usage |
 | `getOrgUsageReport`, `getOrgActivityCountForWindow` | signed usage report behind `/traction` |
