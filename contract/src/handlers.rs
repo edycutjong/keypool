@@ -463,7 +463,7 @@ fn live_replacement(h: &mut dyn Host, seat: &Seat) -> Result<Option<(String, Sea
 /// - Non-2xx: no provider-written text at all (a2a r04: a truncated or partial echo of the key
 ///   cannot be scrubbed by exact match). A fixed message, plus `error.type` / `error.code` only when
 ///   they are short identifiers that share no 8-byte fragment with the key.
-/// - A non-JSON 2xx body becomes a scrubbed string of at most 2 KB (scrubbed before the cut).
+/// - A non-JSON 2xx body becomes a scrubbed string of at most 2048 characters (scrubbed before the cut).
 fn sanitize_upstream(code: u16, body: &[u8], key: &str) -> Value {
     if !(200..300).contains(&code) {
         return error_summary(code, serde_json::from_slice::<Value>(body).ok().as_ref(), key);

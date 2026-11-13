@@ -60,5 +60,5 @@ export function isDeleted(e: unknown): boolean {
   // A 404 counts only when its message does not name some other missing thing (a contract, route,
   // path, endpoint or org 404 is a fault, not a finished delete).
   if (status === 404) return !/\b(contract|route|path|endpoint|org(?:anization)?)\b/i.test(msg);
-  return /\b(unknown agent|agent (?:\S+ )?(?:not found|does not exist|already deleted)|agent already deleted)\b/i.test(msg);
+  return /\b(unknown agent|agent (?:did:\S+ )?(?:not found|does not exist|already deleted)|agent already deleted)\b/i.test(msg);
 }

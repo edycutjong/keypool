@@ -15,7 +15,8 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
   `kp-tickets` (sha256 of the browser's nonce → host-stamped DID, 5 min), `kp-enroll`, `kp-index` (pool ids;
   Keypool does not import the host KV `scan`; also per-owner pool lists, the global minted-seat count and
   the global top-up total), `kp-revoked` (revocation markers, written only by revoke / re-issue / the
-  lost-response re-mint and read by `chat`, `begin-join`, `bind-seat` and `note-topup`; the hot path never
+  lost-response re-mint, enforced by `chat`, `begin-join`, `bind-seat` and `note-topup` and shown in the
+  `pool-status` / `seat-status` views; the hot path never
   writes them, so a stale whole-document write cannot undo a revoke).
 - **Request policy**: only text chat-completions; forwarded fields are an allowlist (`model`, `messages`,
   `temperature`, `top_p`, `stop`, `max_tokens`, `stream`, `presence_penalty`, `frequency_penalty`,
