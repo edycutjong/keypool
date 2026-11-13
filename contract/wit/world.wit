@@ -39,4 +39,5 @@ interface contracts {
     set-caps:         func(req: generic-input) -> result<list<u8>, string>;
     seat-status:      func(req: generic-input) -> result<list<u8>, string>;
     seat-export:      func(req: generic-input) -> result<list<u8>, string>;
+    note-topup:       func(req: generic-input) -> result<list<u8>, string>;
 }

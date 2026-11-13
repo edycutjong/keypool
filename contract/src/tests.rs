@@ -314,6 +314,15 @@ fn pool_month_cap_counts_siblings_but_not_replaced() {
 }
 
 #[test]
+fn provider_403_refuses_the_call_but_keeps_the_pool_running() {
+    let (mut h, id) = setup();
+    h.reply = Egress::Response { code: 403, body: br#"{"error":{"message":"model not enabled for this key"}}"#.to_vec() };
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["upstream_status"], 403);
+    assert_eq!(h.pool(&id).upstream_state, UpstreamState::Sealed);
+}
+
+#[test]
 fn provider_rejection_marks_pool_and_scrubs_key() {
     let (mut h, id) = setup();
     h.reply = Egress::Response { code: 401, body: alloc::format!(r#"{{"error":{{"message":"Incorrect API key provided: {KEY}"}}}}"#).into_bytes() };
@@ -365,6 +374,7 @@ fn wit_exports_are_the_allowlist() {
             "init", "create-pool", "seal-key", "pool-status", "chat", "open-invite", "claim-seat", "owner-ticket",
             "member-ticket", "redeem-ticket", "begin-join", "record-agent", "bind-seat", "confirm-delivery",
             "revoke-seat", "reissue-seat", "kill-pool", "unkill-pool", "set-caps", "seat-status", "seat-export",
+            "note-topup",
         ]
     );
     for imp in ["signing", "user-profile", "outbox", "http-with-placeholders"] {
@@ -654,4 +664,122 @@ fn two_owners_cannot_act_on_each_others_pools() {
         assert!(call(handlers::pool_status, h.as_(ADMIN), json!({"pool": pool, "acting_did": who})).is_err());
         assert!(call(enroll::set_caps, h.as_(who), json!({"pool": pool, "cap_req_day": 9})).is_err());
     }
+}
+
+// ---- QA round 1 (P1b) -------------------------------------------------------------------------
+
+#[test]
+fn revoke_after_reissue_closes_the_reopened_enrollment() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(enroll::confirm_delivery, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    call(enroll::revoke_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["code"], "keypool_seat_revoked");
+}
+
+#[test]
+fn revoke_during_a_remint_lists_the_new_agent_and_blocks_the_bind() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    // Lost response → re-mint in progress, new agent recorded but not bound.
+    call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).unwrap();
+    let r = call(enroll::revoke_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    assert_eq!(r["delete_agents"], json!([AGENT2]));
+    assert!(call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).is_err());
+}
+
+#[test]
+fn failed_stale_delete_is_listed_again_until_record_agent() {
+    let (mut h, id) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    h.now += enroll::MINT_STALE_SECS;
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["delete_agents"], json!([AGENT]));
+    // The API's delete failed and it stopped; the next attempt still lists the stray agent.
+    h.now += enroll::MINT_STALE_SECS;
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["delete_agents"], json!([AGENT]));
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).unwrap();
+    call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).unwrap();
+    let e: Enrollment = serde_json::from_slice(h.raw(MAP_ENROLL, &enroll::enroll_key(&id, MEMBER)).unwrap()).unwrap();
+    assert!(e.pending_delete.is_empty());
+}
+
+#[test]
+fn org_credit_bounds_pools_seats_and_topups() {
+    let mut h = Fake::new();
+    call(handlers::init, &mut h, json!({"org_did": ADMIN, "max_seats": 1, "max_pool_topup": 100})).unwrap();
+    for n in 0..3 {
+        h.now += n; // distinct pool ids
+        call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap();
+    }
+    h.now += 10;
+    assert!(call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap_err().contains("at most 3"));
+    let id = h.pool_ids()[0].clone();
+    call(handlers::seal_key, h.as_(OWNER), json!({"pool": id, "key": KEY})).unwrap();
+    call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE})).unwrap();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(enroll::claim_seat, h.as_(MEMBER2), json!({"code": CODE, "nonce_hash": nh(2)})).unwrap();
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER2})).unwrap();
+    assert_eq!(r["code"], "keypool_capacity");
+    // Top-up ledger: 60 + 40 fits, one more credit does not; never for another pool's seat.
+    for amt in [60, 40] {
+        assert_eq!(call(enroll::note_topup, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT, "amount": amt})).unwrap()["ok"], true);
+    }
+    let r = call(enroll::note_topup, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT, "amount": 1})).unwrap();
+    assert_eq!(r["code"], "keypool_topup_limit");
+    let other = h.pool_ids()[1].clone();
+    assert!(call(enroll::note_topup, h.as_(OWNER), json!({"pool": other, "agent_did": AGENT, "amount": 1})).is_err());
+    assert!(call(enroll::note_topup, h.as_(MEMBER), json!({"pool": id, "agent_did": AGENT, "amount": 1})).is_err());
+}
+
+#[test]
+fn long_labels_are_cut_on_a_char_boundary_not_refused() {
+    let (mut h, id) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT, "member_label": "日本語".repeat(10)})).unwrap();
+    let l = h.seat(AGENT).member_label;
+    assert!(l.len() <= 64 && l.starts_with("日本語"));
+}
+
+#[test]
+fn owners_cannot_touch_seats_or_invites_of_other_pools() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    let other = call(handlers::create_pool, h.as_(MEMBER2), pool_input()).unwrap()["pool"].as_str().unwrap().to_string();
+    for f in [enroll::revoke_seat, enroll::reissue_seat] {
+        // The other owner, on the seat's pool or on their own pool, is refused.
+        assert!(call(f, h.as_(MEMBER2), json!({"pool": id, "agent_did": AGENT})).is_err());
+        assert!(call(f, h.as_(MEMBER2), json!({"pool": other, "agent_did": AGENT})).is_err());
+        assert!(call(f, h.as_(ADMIN), json!({"pool": id, "agent_did": AGENT, "acting_did": MEMBER2})).is_err());
+    }
+    assert!(call(enroll::open_invite, h.as_(MEMBER2), json!({"pool": id, "code": "q".repeat(30)})).is_err());
+    assert_eq!(h.seat(AGENT).status, SeatStatus::Active);
+}
+
+#[test]
+fn join_refused_on_a_paused_pool_and_counters_carry_tok_today() {
+    let (mut h, id) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    call(enroll::kill_pool, h.as_(OWNER), json!({"pool": id})).unwrap();
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["code"], "keypool_pool_paused");
+    call(enroll::unkill_pool, h.as_(OWNER), json!({"pool": id})).unwrap();
+    mint(&mut h, &id, MEMBER, AGENT);
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let before = h.seat(AGENT);
+    mint(&mut h, &id, MEMBER, AGENT2); // lost-response re-mint, same day
+    let after = h.seat(AGENT2);
+    assert_eq!((after.day, after.tok_today, after.month.as_str()), (before.day, before.tok_today, before.month.as_str()));
+    // Next day: the carried day counters roll to zero, the month total stays.
+    h.now += 86_400;
+    let st = call(enroll::seat_status, h.as_(AGENT2), json!({"pool": id})).unwrap();
+    assert_eq!((st["seat"]["req_today"].as_u64(), st["seat"]["tok_month"].as_u64()), (Some(0), Some(before.tok_month)));
 }

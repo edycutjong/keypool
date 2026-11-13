@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "./index.js";
 import { sign, verify } from "./session.js";
 import { seatLabel } from "./join.js";
-import { summarise, type SeatRow } from "./report.js";
+import { resetReportCache, summarise, type SeatRow } from "./report.js";
 import { AGENT, FakeContract, FakeOrg, MEMBER, OTHER_POOL, OWNER, POOL, SEAT_KEY, cfg, cookieFor, post, type Call } from "./fakes.test-util.js";
 
 const NONCE = "n".repeat(32);
@@ -62,7 +62,7 @@ describe("POST /api/join", () => {
     expect(j.api_key).toBe(SEAT_KEY);
     expect(j.base_url).toBe(`https://keypool.example/p/${POOL}/v1`);
     expect(j.member_grants[0]).toMatchObject({ grantee: AGENT, function: "chat", allowed_hosts: ["dashscope-intl.aliyuncs.com"] });
-    expect(log.map((c) => c[0])).toEqual(["admin:begin-join", "mint", "admin:record-agent", "topUp", "assignOwner", "admin:bind-seat", "addOrgEdge", "admin:seat-status"]);
+    expect(log.map((c) => c[0])).toEqual(["admin:begin-join", "mint", "admin:record-agent", "topUp", "assignOwner", "addOrgEdge", "admin:bind-seat", "admin:seat-status"]);
     expect(log[1]).toEqual(["mint", `kp-${POOL}-0`, cfg.initialCredits]);
     const bind = log.find((c) => c[0] === "admin:bind-seat")![1] as Record<string, unknown>;
     expect(bind).toMatchObject({ acting_did: MEMBER, agent_did: AGENT, member_label: "r***@gmail.com", key_id: "0123456789abcdef" });
@@ -74,6 +74,22 @@ describe("POST /api/join", () => {
     joinReplies(contract, { delete_agents: ["did:t3n:" + "b2".repeat(20)] });
     await route(post("/api/join", { pool: POOL }, { cookie: cookieFor(MEMBER, [], [POOL]) }));
     expect(log.map((c) => c[0]).slice(0, 3)).toEqual(["admin:begin-join", "revoke", "mint"]);
+  });
+
+  it("a failed stale delete stops the join before any mint", async () => {
+    const { route, contract, org, log } = rig();
+    joinReplies(contract, { delete_agents: ["did:t3n:" + "b2".repeat(20)] });
+    org.revokeError = new Error("T3 unavailable");
+    expect((await route(post("/api/join", { pool: POOL }, { cookie: cookieFor(MEMBER, [], [POOL]) }))).status).toBe(500);
+    expect(log.some((c) => c[0] === "mint")).toBe(false);
+  });
+
+  it("a refused bind deletes the fresh agent", async () => {
+    const { route, contract, log } = rig();
+    joinReplies(contract);
+    contract.replies["bind-seat"] = new Error("bind-seat: enrollment is not minting this agent");
+    expect((await route(post("/api/join", { pool: POOL }, { cookie: cookieFor(MEMBER, [], [POOL]) }))).status).toBe(500);
+    expect(log.map((c) => c[0]).slice(-2)).toEqual(["admin:bind-seat", "revoke"]);
   });
 
   it("passes contract refusals through and mints nothing", async () => {
@@ -95,7 +111,8 @@ describe("POST /api/join", () => {
   it("seat labels: emails masked, names trimmed", () => {
     expect(seatLabel("rina@gmail.com")).toBe("r***@gmail.com");
     expect(seatLabel("  Budi \u0007 ")).toBe("Budi");
-    expect(seatLabel("x".repeat(100)).length).toBe(32);
+    expect(seatLabel("x".repeat(100)).length).toBe(48);
+    expect(Buffer.byteLength(seatLabel("日本語".repeat(30)))).toBeLessThanOrEqual(48);
     expect(seatLabel(42)).toBe("");
   });
 });
@@ -157,15 +174,41 @@ describe("owner actions", () => {
     expect(log.map((c) => c[0]).slice(1)).toEqual(["admin:kill-pool", "admin:unkill-pool"]);
   });
 
-  it("top-up: bounded amount, active seat in the pool only", async () => {
+  it("top-up: refused past the pool's ledger cap, nothing funded", async () => {
+    const { route, contract, org } = rig();
+    contract.replies["note-topup"] = { ok: false, status: 409, code: "keypool_topup_limit", message: "cap" };
+    const r = await route(post(`/api/pools/${POOL}/topup`, { agent_did: AGENT, amount: 20 }, owner()));
+    expect([r.status, (await r.json()).error.code]).toEqual([409, "keypool_topup_limit"]);
+    expect(org.calls.length).toBe(0);
+  });
+
+  it("revoke mid re-mint also deletes the fresh, undelivered agent", async () => {
     const { route, contract, log } = rig();
+    const fresh = "did:t3n:" + "d4".repeat(20);
     contract.replies["pool-status"] = seats;
+    contract.replies["revoke-seat"] = { ok: true, delete_agents: [fresh] };
+    await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()));
+    expect(log.filter((c) => c[0] === "revoke").map((c) => c[1])).toEqual([AGENT, fresh]);
+  });
+
+  it("another owner's cookie can neither read nor revoke", async () => {
+    const { route, log } = rig();
+    const cookie = cookieFor(OWNER, [OTHER_POOL], []);
+    expect((await route(new Request(`https://keypool.example/api/pools/${POOL}`, { headers: { cookie } }))).status).toBe(403);
+    expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, { cookie }))).status).toBe(403);
+    expect(log.length).toBe(0);
+  });
+
+  it("top-up: bounded amount, ledger before funding", async () => {
+    const { route, contract, log } = rig();
+    contract.replies["note-topup"] = { ok: true };
     for (const amount of [0, -1, 1.5, cfg.maxTopUp + 1, "10"]) {
       expect((await route(post(`/api/pools/${POOL}/topup`, { agent_did: AGENT, amount }, owner()))).status).toBe(400);
     }
     const r = await route(post(`/api/pools/${POOL}/topup`, { agent_did: AGENT, amount: 20 }, owner()));
     expect((await r.json()).seq_no).toBe(7);
     expect(log.filter((c) => c[0] === "topUp")).toEqual([["topUp", AGENT, 20]]);
+    expect(log.map((c) => c[0])).toEqual(["admin:note-topup", "topUp"]);
   });
 
   it("GET pool groups the activity log by seat", async () => {
@@ -196,6 +239,7 @@ describe("report + traction", () => {
   });
 
   it("GET /api/report: aggregates only, window bounded", async () => {
+    resetReportCache();
     const { route, contract } = rig();
     contract.replies["seat-export"] = { ok: true, version: "1.0.0", seats: [row({ calls_ok: 2, days_active: 1, last_day: 1 })] };
     const r = await route(new Request("https://keypool.example/api/report"));
@@ -208,6 +252,13 @@ describe("report + traction", () => {
 });
 
 describe("router", () => {
+  it("refuses a short session secret and survives a malformed cookie", async () => {
+    expect(() => createRouter({ contract: new FakeContract(), org: new FakeOrg(), cfg: { ...cfg, sessionSecret: "short" } })).toThrow(/32 bytes/);
+    const { route } = rig();
+    const r = await route(post("/api/join", { pool: POOL }, { cookie: "kp_session=%E0%A4%A" }));
+    expect(r.status).toBe(401);
+  });
+
   it("404s unknown routes and maps contract faults without leaking their text", async () => {
     const { route, contract } = rig();
     expect((await route(new Request("https://keypool.example/v1/chat/completions", { method: "POST" }))).status).toBe(404);

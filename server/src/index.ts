@@ -24,6 +24,7 @@ export interface Deps {
 const OWNER_ACTS = new Set(["revoke", "reissue", "kill", "unkill", "caps", "invite", "topup"]);
 
 export function createRouter(d: Deps): (req: Request) => Promise<Response> {
+  if (Buffer.byteLength(d.cfg.sessionSecret ?? "") < 32) throw new Error("createRouter: sessionSecret must be at least 32 bytes");
   const proxy = d.proxy ?? new Proxy(d.contract, d.org);
   const log = d.log ?? (() => {});
   return async (req) => {

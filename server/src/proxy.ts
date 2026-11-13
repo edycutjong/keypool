@@ -6,6 +6,7 @@
 //
 // The seat key passes through here in transit (stated in the README); it is never logged or
 // stored. The upstream provider key never reaches this server: it lives only in the contract.
+import { createHash } from "node:crypto";
 import { InvokeError } from "@terminal3/t3n-sdk";
 import { mapDeny, mapInvokeError, type ContractDeny } from "../../t3/src/errors.js";
 import type { ContractPort, OrgPort } from "./ports.js";
@@ -47,16 +48,24 @@ export class Proxy {
     return m[1];
   }
 
-  /** The key id (before the dot) is safe to use as a map key; the secret half never is. */
+  /** Caches and the in-flight lock are keyed by a hash of the WHOLE key: someone who knows only the
+   * (loggable) key id cannot occupy a seat's lock or evict its cache entry with a junk secret. */
   private static keyId(apiKey: string): string {
-    return apiKey.slice(0, apiKey.indexOf("."));
+    return createHash("sha256").update(apiKey).digest("hex");
   }
 
   private async whoami(apiKey: string): Promise<Whoami> {
     const id = Proxy.keyId(apiKey);
     const hit = this.who.get(id);
     if (hit && this.now() - hit.at < WHOAMI_TTL_MS) return hit.v;
-    const v = await this.org.whoami(apiKey);
+    let v: Whoami;
+    try {
+      v = await this.org.whoami(apiKey);
+    } catch (e) {
+      // A deleted (revoked) agent's key no longer resolves: answer 401, never 502.
+      if (e instanceof InvokeError && (e.status === 401 || e.status === 403 || e.status === 404)) throw new InvokeError("seat key does not resolve", 401);
+      throw e;
+    }
     this.who.set(id, { v, at: this.now() });
     return v;
   }
@@ -110,9 +119,10 @@ export class Proxy {
 }
 
 function invokeFailure(e: unknown) {
-  if (e instanceof InvokeError) return mapInvokeError(e.status, e.message, /abort|timed? ?out/i.test(e.message));
   const msg = e instanceof Error ? e.message : String(e);
-  return mapInvokeError(undefined, msg, /abort|timed? ?out/i.test(msg));
+  // Only a real fetch timeout counts as one; "aborted" alone can be a contended-write refusal.
+  const timedOut = (e instanceof Error && e.name === "TimeoutError") || /\btimed? ?out\b/i.test(msg);
+  return mapInvokeError(e instanceof InvokeError ? e.status : undefined, msg, timedOut);
 }
 
 export function envelopeToResponse(r: ChatEnvelope, wantsStream: boolean): Response {

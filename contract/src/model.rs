@@ -21,6 +21,20 @@ pub struct Config {
     pub admin_did: String,
     pub org_did: String,
     pub version: String,
+    /// Seats Keypool will ever mint across all pools (each is funded from the org).
+    #[serde(default = "default_max_seats")]
+    pub max_seats: u32,
+    /// Credits an owner may top up per pool, in total.
+    #[serde(default = "default_max_pool_topup")]
+    pub max_pool_topup: u64,
+}
+
+pub fn default_max_seats() -> u32 {
+    300
+}
+
+pub fn default_max_pool_topup() -> u64 {
+    2_000
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +71,9 @@ pub struct Pool {
     /// Seat-agent DIDs, in seat order.
     pub seats: Vec<String>,
     pub created_at: u64,
+    /// Credits topped up through `note-topup` (bounded by `Config.max_pool_topup`).
+    #[serde(default)]
+    pub topped_up: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,4 +162,8 @@ pub struct Enrollment {
     pub remints: u32,
     /// The revoked seat whose day/month counters the next seat inherits (re-issue, lost response).
     pub replaces: Option<String>,
+    /// Agents the API must `deleteAgent` before minting again; kept until `record-agent` proves the
+    /// API got past the deletes, so a failed delete is re-listed on the next attempt.
+    #[serde(default)]
+    pub pending_delete: Vec<String>,
 }

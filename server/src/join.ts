@@ -1,7 +1,11 @@
 // POST /api/join: a signed-in member with an enrollment gets their seat.
 //   begin-join (refuses replays; names agents to clean up) → deleteAgent(stale) → createAgent with
 //   one day of credits → record-agent → fundAgent (rest of the horizon) → updateAgent ownerDid →
-//   bind-seat → org edge (addDelegationGrants) → { agentDid, apiKey (once), keyId, … }.
+//   org edge (addDelegationGrants) → bind-seat → { agentDid, apiKey (once), keyId, … }.
+// The org edge goes BEFORE bind-seat: a failure there leaves the enrollment `minting` (restartable
+// after 2 min, the agent listed for deletion) instead of `bound` and undelivered, which would spend
+// the member's one free re-mint. If bind-seat itself refuses (e.g. the owner revoked meanwhile), the
+// fresh agent is deleted at once.
 // The member's browser then signs the member edge (`updateMemberDelegation`, allowed_hosts = the
 // pool's one upstream host) — only their own session can write a grant in their name.
 import type { ContractPort, OrgPort, ServerConfig } from "./ports.js";
@@ -32,8 +36,20 @@ export function seatLabel(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const s = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   const at = s.lastIndexOf("@");
-  if (at >= 1) return `${s[0]}***${s.slice(at)}`.slice(0, 64);
-  return s.slice(0, 32);
+  return utf8Cut(at >= 1 ? `${s[0]}***${s.slice(at)}` : s, at >= 1 ? 64 : 48);
+}
+
+/** Cut to at most `max` UTF-8 bytes without splitting a character (the contract counts bytes). */
+export function utf8Cut(s: string, max: number): string {
+  let out = "";
+  let n = 0;
+  for (const ch of s) {
+    const b = Buffer.byteLength(ch);
+    if (n + b > max) break;
+    out += ch;
+    n += b;
+  }
+  return out;
 }
 
 export async function postJoin(req: Request, contract: ContractPort, org: OrgPort, cfg: ServerConfig): Promise<Response> {
@@ -59,9 +75,14 @@ export async function postJoin(req: Request, contract: ContractPort, org: OrgPor
   await contract.admin("record-agent", { pool, acting_did: member, agent_did: seat.agentDid });
   if (cfg.followUpCredits > 0) await org.topUp(seat.agentDid, cfg.followUpCredits);
   await org.assignOwner(seat.agentDid, member);
-  const label = seatLabel(body.label);
-  await contract.admin("bind-seat", { pool, acting_did: member, agent_did: seat.agentDid, member_label: label, key_id: seat.keyId });
   await org.addOrgEdge(seat.agentDid);
+  const label = seatLabel(body.label);
+  try {
+    await contract.admin("bind-seat", { pool, acting_did: member, agent_did: seat.agentDid, member_label: label, key_id: seat.keyId });
+  } catch (e) {
+    await org.revoke(seat.agentDid).catch(() => undefined); // never leave a funded, unbound agent behind
+    throw e;
+  }
   const status = await contract.admin<{ pool: { upstream_host: string; models: string[] } }>("seat-status", { pool, acting_did: member });
   const upstreamHost = status.pool.upstream_host;
   return json(

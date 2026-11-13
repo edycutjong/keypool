@@ -140,6 +140,9 @@ mod wasm {
         fn seat_export(req: GenericInput) -> Result<Vec<u8>, String> {
             run(req, crate::enroll::seat_export)
         }
+        fn note_topup(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::note_topup)
+        }
     }
 
     export!(Component);

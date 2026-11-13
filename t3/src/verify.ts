@@ -2,9 +2,10 @@
 // than "T3 said so". What it proves: the report bytes hash to `payload_hash`, and the signature over
 // that hash recovers to `node_id` (and `pub_key`, when given, derives the same address). What it
 // does NOT prove offline: that `node_id` is a member of the T3 node set — that needs the cluster's
-// trust manifest, and the page says so. The exact `alg` / `sig` encodings are not documented
-// (AC-0 (f) records the first real report verbatim), so every recognised variant is tried and an
-// unrecognised one returns `sig_ok: null`, never a guess.
+// trust manifest, and /api/report states it in its `note`. The exact `alg` / `sig` encodings are not documented
+// (the spike's `usage` stage will save the first real report verbatim, AC-0 (f)), so every
+// recognised variant is tried and an unrecognised encoding returns `sig_ok: null`, never a guess.
+// Tested only against synthetic fixtures so far.
 import { createHash } from "node:crypto";
 import { computeAddress, getBytes, hashMessage, keccak256, recoverAddress, Signature } from "ethers";
 
@@ -30,7 +31,7 @@ export interface ReportCheck {
 const hex0x = (s: string) => (s.startsWith("0x") ? s : `0x${s}`).toLowerCase();
 
 function asHex(v: unknown): string | null {
-  if (typeof v === "string" && /^(0x)?[0-9a-fA-F]+$/.test(v)) return hex0x(v);
+  if (typeof v === "string" && /^(0x)?([0-9a-fA-F]{2})+$/.test(v)) return hex0x(v);
   if (typeof v === "string") {
     try {
       const b = Buffer.from(v, "base64");
@@ -46,11 +47,12 @@ function asHex(v: unknown): string | null {
 export function verifyUsageReport(r: SignedReport): ReportCheck {
   const bytes = Buffer.from(r.report_b64, "base64");
   const sig = r.signature ?? {};
-  const want = typeof sig.payload_hash === "string" ? hex0x(sig.payload_hash) : null;
+  const want = typeof sig.payload_hash === "string" && /^(0x)?[0-9a-fA-F]{64}$/.test(sig.payload_hash) ? hex0x(sig.payload_hash) : null;
   const sha = `0x${createHash("sha256").update(bytes).digest("hex")}`;
   const kec = keccak256(bytes);
   const hash_alg = want === sha ? "sha256" : want === kec ? "keccak256" : null;
-  const nodeId = typeof sig.node_id === "string" ? hex0x(sig.node_id) : null;
+  // Only a 20-byte address can be compared with a recovered signer; anything else is "unknown".
+  const nodeId = typeof sig.node_id === "string" && /^(0x)?[0-9a-fA-F]{40}$/.test(sig.node_id) ? hex0x(sig.node_id) : null;
   const base: ReportCheck = { hash_alg, hash_ok: hash_alg !== null, sig_ok: null, sig_scheme: null, recovered: null, node_id: nodeId, pub_key_matches: null, note: "" };
 
   const pub = asHex(sig.pub_key);
@@ -62,7 +64,7 @@ export function verifyUsageReport(r: SignedReport): ReportCheck {
     }
   }
   const sigHex = asHex(sig.sig);
-  if (!want || !sigHex || !nodeId || getBytes(sigHex).length !== 65) {
+  if (!want || !sigHex || !nodeId || sigHex.length !== 2 + 65 * 2) {
     return { ...base, note: "signature encoding not recognised (expected a 65-byte secp256k1 r||s||v); recorded verbatim" };
   }
   let parsed: Signature;

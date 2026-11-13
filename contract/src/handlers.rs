@@ -82,6 +82,8 @@ pub(crate) fn deny_json(d: &Deny, pool: &str, seat: Option<&Seat>) -> Vec<u8> {
 #[derive(Deserialize)]
 struct InitIn {
     org_did: String,
+    max_seats: Option<u32>,
+    max_pool_topup: Option<u64>,
 }
 
 /// One-time setup, callable only by the tenant that owns the contract (so no other DID can front-run
@@ -95,7 +97,13 @@ pub fn init(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if get::<Config>(h, MAP_CONFIG, "main")?.is_some() {
         return Err("init: already initialised".into());
     }
-    let cfg = Config { admin_did: c, org_did: i.org_did, version: CONTRACT_VERSION.into() };
+    let cfg = Config {
+        admin_did: c,
+        org_did: i.org_did,
+        version: CONTRACT_VERSION.into(),
+        max_seats: i.max_seats.unwrap_or_else(default_max_seats),
+        max_pool_topup: i.max_pool_topup.unwrap_or_else(default_max_pool_topup),
+    };
     put(h, MAP_CONFIG, "main", &cfg)?;
     Ok(serde_json::to_vec(&json!({"ok": true, "admin_did": cfg.admin_did, "version": cfg.version})).unwrap_or_default())
 }
@@ -115,6 +123,9 @@ struct CreatePoolIn {
 }
 
 const DEFAULT_CAP_TOK_MONTH: u64 = 2_000_000;
+/// Every seat is funded from Keypool's one org, so pools per owner are bounded (with seats per pool,
+/// a global seat budget and a per-pool top-up ledger in `enroll.rs`).
+pub const MAX_POOLS_PER_OWNER: usize = 3;
 
 /// Any signed-in DID creates a pool it owns.
 pub fn create_pool(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
@@ -165,8 +176,16 @@ pub fn create_pool(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         upstream_state: UpstreamState::Unsealed,
         seats: Vec::new(),
         created_at: now,
+        topped_up: 0,
     };
     put(h, MAP_POOLS, &id, &pool)?;
+    let owner_key = format!("owner:{}", pool.owner_did);
+    let mut mine: Vec<String> = get(h, MAP_INDEX, &owner_key)?.unwrap_or_default();
+    if mine.len() >= MAX_POOLS_PER_OWNER {
+        return Err(format!("create-pool: at most {MAX_POOLS_PER_OWNER} pools per owner"));
+    }
+    mine.push(id.clone());
+    put(h, MAP_INDEX, &owner_key, &mine)?;
     let mut index: Vec<String> = get(h, MAP_INDEX, "pools")?.unwrap_or_default();
     index.push(id.clone());
     put(h, MAP_INDEX, "pools", &index)?;
@@ -375,9 +394,12 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     // one waited on the upstream, and writing back the pre-egress copy would erase its charge.
     // (T3 re-runs a transaction whose writes contend, so the read-modify-write below is atomic.)
     let mut seat = get::<Seat>(h, MAP_SEATS, &agent)?.ok_or("seat vanished during the call")?;
-    policy::true_up(&mut seat, n.reserve, tokens, success, now);
+    let after = h.now_secs().max(now);
+    policy::true_up(&mut seat, n.reserve, tokens, success, after);
     put(h, MAP_SEATS, &agent, &seat)?;
-    if matches!(code, Some(401) | Some(403)) {
+    // Only 401 means the key itself is dead. A 403 can be a model the key lacks, a region block or
+    // arrears: refusing that one call is enough, and any member could otherwise halt the pool.
+    if code == Some(401) {
         // Re-read: the owner may have paused the pool or re-sealed a new key during the call. Only
         // mark the key rejected if it is still the key this call used.
         let mut fresh = load_pool(h, &pool.id)?;

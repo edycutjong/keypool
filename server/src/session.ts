@@ -1,4 +1,5 @@
-// Browser → server identity without passwords or a database. The browser writes a ticket into the
+// Browser → server identity without passwords or a database. The browser (no UI yet; the spike's
+// `flow` stage does this with the Node client) writes a ticket into the
 // contract under its OWN T3 session (claim-seat / owner-ticket / member-ticket store
 // sha256(nonce) → host-stamped DID), then sends us the nonce. We redeem it with the admin session
 // and learn the DID from the contract, never from the request body, then set a 12 h signed cookie.

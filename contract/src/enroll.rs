@@ -26,6 +26,8 @@ pub const INVITE_SEATS_DEFAULT: u32 = 10;
 pub const INVITE_SEATS_MAX: u32 = 50;
 /// A `minting` enrollment older than this is a crashed join and may restart.
 pub const MINT_STALE_SECS: u64 = 120;
+/// Seats per pool, counting re-issued and revoked ones (each was funded once).
+pub const MAX_POOL_SEATS: usize = 60;
 
 pub fn enroll_key(pool: &str, member: &str) -> String {
     format!("{pool}:{member}")
@@ -144,7 +146,7 @@ pub fn claim_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     }
     inv.seats_left -= 1;
     put(h, MAP_INVITES, &key, &inv)?;
-    let e = Enrollment { state: EnrollState::Claimed, agent_did: None, started_at: None, minted_at: None, delivered: false, remints: 0, replaces: None };
+    let e = Enrollment { state: EnrollState::Claimed, agent_did: None, started_at: None, minted_at: None, delivered: false, remints: 0, replaces: None, pending_delete: Vec::new() };
     save_enroll(h, &inv.pool, &me, &e)?;
     let exp = write_ticket(h, &i.nonce_hash, me, Some(inv.pool.clone()), Role::Member)?;
     ok(json!({"ok": true, "pool": inv.pool, "ticket_exp": exp}))
@@ -218,7 +220,7 @@ struct JoinIn {
 /// agents the API must `deleteAgent` (the crashed or undelivered one).
 pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     let i: JoinIn = parse(input, "begin-join")?;
-    require_admin(h)?;
+    let cfg = require_admin(h)?;
     valid_did(&i.acting_did)?;
     let pool = load_pool(h, &i.pool)?;
     let now = h.now_secs();
@@ -228,12 +230,18 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if pool.killed {
         return ok(json!({"ok": false, "status": 403, "code": "keypool_pool_paused", "message": "the pool owner has paused this pool"}));
     }
-    let mut delete = Vec::new();
+    if pool.seats.len() >= MAX_POOL_SEATS {
+        return ok(json!({"ok": false, "status": 409, "code": "keypool_pool_full", "message": "this pool has reached its seat limit"}));
+    }
+    let minted: u32 = get(h, MAP_INDEX, "seats_minted")?.unwrap_or(0);
+    if minted >= cfg.max_seats {
+        return ok(json!({"ok": false, "status": 503, "code": "keypool_capacity", "message": "Keypool has reached its testnet seat budget; ask the Keypool team"}));
+    }
     match e.state {
         EnrollState::Claimed => {}
         EnrollState::Minting if now.saturating_sub(e.started_at.unwrap_or(0)) >= MINT_STALE_SECS => {
             if let Some(a) = e.agent_did.take() {
-                delete.push(a);
+                e.pending_delete.push(a);
             }
         }
         EnrollState::Minting => {
@@ -246,7 +254,7 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
             put(h, MAP_SEATS, &old, &s)?;
             e.replaces = Some(old.clone());
             e.remints = 1;
-            delete.push(old);
+            e.pending_delete.push(old);
         }
         EnrollState::Bound => {
             return ok(json!({"ok": false, "status": 409, "code": "keypool_already_joined", "message": "your seat key was already delivered; ask the owner to re-issue it"}));
@@ -260,8 +268,9 @@ pub fn begin_join(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     e.minted_at = None;
     e.delivered = false;
     save_enroll(h, &pool.id, &i.acting_did, &e)?;
-    let idx = pool.seats.len();
-    ok(json!({"ok": true, "seat_name": format!("kp-{}-{}", pool.id, idx), "delete_agents": delete, "replaces": e.replaces}))
+    // Unique per attempt: concurrent joins by different members never share a name.
+    let tag = hex::encode(&Sha256::digest(format!("{}:{}", i.acting_did, now).as_bytes())[..4]);
+    ok(json!({"ok": true, "seat_name": format!("kp-{}-{}", pool.id, tag), "delete_agents": e.pending_delete, "replaces": e.replaces}))
 }
 
 #[derive(Deserialize)]
@@ -287,6 +296,8 @@ pub fn record_agent(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     }
     e.agent_did = Some(i.agent_did);
     e.minted_at = Some(h.now_secs());
+    // The API mints only after every listed delete succeeded.
+    e.pending_delete.clear();
     save_enroll(h, &i.pool, &i.acting_did, &e)?;
     ok(json!({"ok": true}))
 }
@@ -320,10 +331,10 @@ pub fn bind_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
             }
         }
     }
-    let label = i.member_label.unwrap_or_default();
+    let label = truncate_utf8(i.member_label.unwrap_or_default(), 64);
     let key_id = i.key_id.unwrap_or_default();
-    if label.len() > 64 || key_id.len() > 64 || !key_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err("bind-seat: member_label ≤ 64 bytes, key_id ≤ 64 alphanumerics".into());
+    if key_id.len() > 64 || !key_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return Err("bind-seat: key_id ≤ 64 alphanumerics".into());
     }
     let now = h.now_secs();
     let mut seat = Seat {
@@ -360,6 +371,8 @@ pub fn bind_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         put(h, MAP_SEATS, &old_did, &old)?;
     }
     put(h, MAP_SEATS, &i.agent_did, &seat)?;
+    let minted: u32 = get(h, MAP_INDEX, "seats_minted")?.unwrap_or(0);
+    put(h, MAP_INDEX, "seats_minted", &(minted + 1))?;
     pool.seats.push(i.agent_did.clone());
     put(h, MAP_POOLS, &pool.id.clone(), &pool)?;
     e.state = EnrollState::Bound;
@@ -408,12 +421,21 @@ pub fn revoke_seat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     seat.status = SeatStatus::Revoked;
     put(h, MAP_SEATS, &seat.agent_did.clone(), &seat)?;
     if let Some(mut e) = load_enroll(h, &pool.id, &seat.member_did)? {
-        if e.agent_did.as_deref() == Some(seat.agent_did.as_str()) {
+        let latest = e.agent_did.as_deref() == Some(seat.agent_did.as_str());
+        // A re-issue or lost-response re-mint of this seat is still pending: revoking the seat must
+        // close it too, or the member could finish the join and get a new key after the revoke.
+        let pending = e.replaces.as_deref() == Some(seat.agent_did.as_str()) && e.state != EnrollState::Bound;
+        if latest || pending {
+            if let Some(a) = e.agent_did.take() {
+                if a != seat.agent_did {
+                    e.pending_delete.push(a);
+                }
+            }
             e.state = EnrollState::Revoked;
             save_enroll(h, &pool.id, &seat.member_did, &e)?;
         }
     }
-    ok(json!({"ok": true, "idx": seat.idx, "status": "revoked"}))
+    ok(json!({"ok": true, "idx": seat.idx, "status": "revoked", "delete_agents": load_enroll(h, &pool.id, &seat.member_did)?.map(|e| e.pending_delete).unwrap_or_default()}))
 }
 
 /// Owner: revoke the member's latest seat and reopen their enrollment so they can sign in again
@@ -579,4 +601,43 @@ pub fn seat_export(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
     ok(json!({"ok": true, "seats": rows, "version": crate::handlers::CONTRACT_VERSION}))
+}
+
+/// Cut a string to at most `max` bytes on a char boundary.
+pub fn truncate_utf8(mut s: String, max: usize) -> String {
+    if s.len() > max {
+        let mut end = max;
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s.truncate(end);
+    }
+    s
+}
+
+#[derive(Deserialize)]
+struct TopupIn {
+    pool: String,
+    acting_did: Option<String>,
+    agent_did: String,
+    amount: u64,
+}
+
+/// Owner (via the admin relay): record a top-up BEFORE the API funds the agent, so the org's
+/// credits spent on one pool stay under `Config.max_pool_topup`. Active seats of this pool only.
+pub fn note_topup(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
+    let i: TopupIn = parse(input, "note-topup")?;
+    let mut pool = load_pool(h, &i.pool)?;
+    require_owner(h, &pool, i.acting_did.as_deref())?;
+    let seat = load_seat(h, &i.agent_did)?;
+    if seat.pool != pool.id || seat.status != SeatStatus::Active {
+        return Err("note-topup: not an active seat of this pool".into());
+    }
+    let cap = config(h)?.max_pool_topup;
+    if i.amount == 0 || pool.topped_up.saturating_add(i.amount) > cap {
+        return ok(json!({"ok": false, "status": 409, "code": "keypool_topup_limit", "message": format!("this pool's top-ups would exceed {cap} credits"), "topped_up": pool.topped_up}));
+    }
+    pool.topped_up += i.amount;
+    put(h, MAP_POOLS, &pool.id.clone(), &pool)?;
+    ok(json!({"ok": true, "topped_up": pool.topped_up, "cap": cap}))
 }

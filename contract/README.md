@@ -9,18 +9,18 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
 - **Exports**: `init`, `create-pool`, `seal-key`, `pool-status`, `chat`, `open-invite`, `claim-seat`,
   `owner-ticket`, `member-ticket`, `redeem-ticket`, `begin-join`, `record-agent`, `bind-seat`,
   `confirm-delivery`, `revoke-seat`, `reissue-seat`, `kill-pool`, `unkill-pool`, `set-caps`, `seat-status`,
-  `seat-export`. No function returns the sealed key; `src/tests.rs` fails if the export list changes.
+  `seat-export`, `note-topup`. No function returns the sealed key; `src/tests.rs` fails if the export list changes.
 - **Maps** (`private`, readers = writers = this contract, created by `scripts/spike.ts deploy`, not yet
   run): `kp-config`, `kp-keys`, `kp-pools`, `kp-seats`, `kp-invites` (keyed by sha256 of the invite code),
   `kp-tickets` (sha256 of the browser's nonce → host-stamped DID, 5 min), `kp-enroll`, `kp-index` (pool ids;
-  the host KV has no scan).
+  the host KV has no scan; also per-owner pool lists and the global minted-seat count).
 - **Request policy**: only text chat-completions; forwarded fields are an allowlist (`model`, `messages`,
   `temperature`, `top_p`, `stop`, `max_tokens`, `stream`, `presence_penalty`, `frequency_penalty`,
   `seed`); `tools`, `tool_choice`, `functions`, `function_call` and `response_format` are refused with a
   400; `max_tokens` is clamped to the pool's limit and `stream` forced off. The upstream host must be a
   lowercase DNS name with no IP-like labels and not on a short denylist of wildcard-DNS services (nip.io,
-  sslip.io, xip.io, localtest.me, lvh.me, traefik.me); T3's egress policy, which refuses private, loopback
-  and metadata hosts, is the second line.
+  sslip.io, xip.io, localtest.me, lvh.me, traefik.me); T3's egress policy is expected to refuse private,
+  loopback and metadata hosts as a second line (not yet confirmed on testnet).
 - **Allowances**: a call charges one request and its full reserve (body bytes + clamped `max_tokens`)
   before egress, then trues up to the provider's `usage.total_tokens`. Caps are soft under concurrency.
 - **Caller checks**: `init` only by the tenant; `seal-key` only when the caller DID is the pool owner (the admin is refused);

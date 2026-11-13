@@ -37,5 +37,8 @@ describe("verifyUsageReport", () => {
     const odd = verifyUsageReport({ report_b64: body.toString("base64"), signature: { node_id: wallet.address, payload_hash: sha, sig: { r: "x" } } });
     expect(odd.sig_ok).toBeNull();
     expect(verifyUsageReport({ report_b64: "", signature: null }).sig_ok).toBeNull();
+    // Odd-length hex or a non-address node_id: unknown, never a throw or a false "forged".
+    expect(verifyUsageReport({ report_b64: body.toString("base64"), signature: { node_id: wallet.address, payload_hash: sha, sig: "0xabc" } }).sig_ok).toBeNull();
+    expect(verifyUsageReport(signed(sha, { node_id: "peer-12D3KooW" })).sig_ok).toBeNull();
   });
 });

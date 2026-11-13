@@ -380,6 +380,7 @@ mod tests {
             upstream_state: UpstreamState::Sealed,
             seats: vec![],
             created_at: 0,
+            topped_up: 0,
         }
     }
 

@@ -62,7 +62,15 @@ export async function postOwner(req: Request, pool: string, act: Act, contract: 
       } catch (e) {
         if (!isDeleted(e)) throw e;
       }
-      const out = await contract.admin(act === "revoke" ? "revoke-seat" : "reissue-seat", { ...base, agent_did: agent });
+      const out = await contract.admin<{ delete_agents?: string[] }>(act === "revoke" ? "revoke-seat" : "reissue-seat", { ...base, agent_did: agent });
+      // A revoke that lands mid re-mint names the freshly minted, never-delivered agent too.
+      for (const extra of out.delete_agents ?? []) {
+        try {
+          await org.revoke(extra);
+        } catch (e) {
+          if (!isDeleted(e)) throw e;
+        }
+      }
       return json(out);
     }
     case "kill":
@@ -87,8 +95,10 @@ export async function postOwner(req: Request, pool: string, act: Act, contract: 
       const amount = body.amount;
       if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0 || amount > cfg.maxTopUp)
         return err(400, "keypool_bad_amount", `amount must be a whole number of credits, 1-${cfg.maxTopUp}.`);
-      const st = await contract.admin<{ seats?: Array<{ agent_did: string; status: string }> }>("pool-status", base);
-      if (!st.seats?.some((s) => s.agent_did === agent && s.status === "active")) return err(404, "keypool_unknown_seat", "That seat is not active in this pool.");
+      // The contract records the top-up against the pool's ledger first (refusing past the cap, and
+      // for any seat that is not active in this pool), then the org funds the agent.
+      const noted = await contract.admin<{ ok: boolean; status?: number; code?: string; message?: string }>("note-topup", { ...base, agent_did: agent, amount });
+      if (!noted.ok) return err(noted.status ?? 409, noted.code ?? "keypool_topup_limit", noted.message ?? "Top-up refused.");
       const seq = await org.topUp(agent, amount);
       return json({ ok: true, seq_no: seq });
     }

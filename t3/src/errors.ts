@@ -38,12 +38,12 @@ export function mapDeny(d: ContractDeny): OpenAIError {
  * architecture's error table. */
 export function mapInvokeError(status: number | undefined, message: string, timedOut = false): OpenAIError {
   const err = (status: number, type: string, code: string, message: string, headers: Record<string, string> = {}): OpenAIError => ({ status, body: { error: { message, type, code } }, headers });
+  // Contended writes: T3 may re-run or refuse a transaction (changelog CL:81).
+  if (status === 503) return err(503, "api_error", "keypool_busy_retry", "Keypool's contract is busy; retry in a second.", { "retry-after": "1" });
   if (timedOut || status === 504) return err(504, "api_error", "keypool_upstream_timeout", "The upstream did not answer within the 30 s limit (non-streaming).");
   if (status === 401) return err(401, "authentication_error", "keypool_seat_revoked", "This seat key is not valid (checked out by the owner, or deleted).");
   if (status === 402 || /\b(insufficient|out of)\b.*\b(credit|balance)s?\b/i.test(message))
     return err(402, "insufficient_quota", "keypool_seat_out_of_credits", "This seat is out of T3 credits; ask the pool owner for a top-up.");
   if (/\begress[_ ]denied\b/i.test(message)) return err(403, "permission_error", "keypool_delegation_missing", "The seat's delegation does not allow the upstream host; re-run the join step.");
-  // Contended writes: T3 may re-run or refuse a transaction (changelog CL:81).
-  if (status === 503) return err(503, "api_error", "keypool_busy_retry", "Keypool's contract is busy; retry in a second.", { "retry-after": "1" });
   return err(502, "api_error", "keypool_internal", "Keypool could not reach its contract.");
 }

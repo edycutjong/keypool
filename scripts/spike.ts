@@ -7,7 +7,8 @@
 //                                     #   → member's own updateMemberDelegation (allowed_hosts = upstream)
 //   npm run spike -- pool <email>     # owner email-OTP session → create-pool → seal-key (Qwen key from ~/.config/qwen) → pool-status
 //   npm run spike -- latency [n]      # n (default 20, max 30) `invoke` chat calls with the seat key → p50/p95 vs the 30 s cap
-//                                     #   (needs a seat bound to the pool: the contract's bind-seat lands with enrollment)
+//                                     #   (needs a seat bound to the pool: run `flow` first, which joins through /api/join;
+//                                     #   `seat` alone does not bind one)
 //   npm run spike -- usage            # getOrgUsageReport + getOrgActivityCountForWindow
 //   npm run spike -- flow <owner email> <member email>
 //                                     # the whole core flow through the real API router (server/) on testnet:
@@ -18,7 +19,8 @@
 // Credentials are read from ~/.config/t3/keypool.env (T3_API_KEY=, T3_DID=, optional T3_ORG_DID=),
 // never from this repo. Spike state that must persist between stages (contract name and version,
 // pool id, the seat's DIDs and its one-time API key) goes to ~/.config/t3/keypool-spike.json, mode
-// 0600, never into the repo. Results land in evidence/ with DIDs truncated and no emails.
+// 0600, never into the repo. Emails are redacted from everything saved to evidence/; DIDs are
+// truncated in the stage summaries (`usage` saves T3's report verbatim, DIDs included).
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

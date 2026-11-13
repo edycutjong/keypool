@@ -80,7 +80,7 @@ describe("proxy: POST chat/completions", () => {
     let { proxy } = setup({ ok: false, status: 504, code: "keypool_upstream_unreachable", custom: {} });
     let r = await proxy.chat(chatReq(), POOL);
     expect([r.status, (await r.json()).error.code]).toEqual([504, "keypool_upstream_timeout"]);
-    ({ proxy } = setup(new InvokeError("The operation was aborted due to timeout")));
+    ({ proxy } = setup(new InvokeError("The operation timed out")));
     r = await proxy.chat(chatReq(), POOL);
     expect(r.status).toBe(504);
   });
@@ -95,6 +95,40 @@ describe("proxy: POST chat/completions", () => {
     ({ proxy } = setup(new InvokeError("host/http.egress_denied", 403)));
     r = await proxy.chat(chatReq(), POOL);
     expect((await r.json()).error.code).toBe("keypool_delegation_missing");
+  });
+
+  it("AC-3/4: a revoked key on a cold cache (whoami fails) → 401 for chat and models", async () => {
+    const { proxy, org, contract } = setup();
+    org.whoamiReply = new InvokeError("unknown principal", 404);
+    const r = await proxy.chat(chatReq(), POOL);
+    expect([r.status, (await r.json()).error.code]).toEqual([401, "keypool_seat_revoked"]);
+    const m = await proxy.models(new Request(`https://k/p/${POOL}/v1/models`, { headers: { authorization: `Bearer ${SEAT_KEY}` } }), POOL);
+    expect(m.status).toBe(401);
+    expect(contract.calls.length).toBe(0);
+  });
+
+  it("a junk secret with a known key id cannot hold the seat's lock", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((res) => (release = res));
+    const { proxy } = setup(async () => {
+      await gate;
+      return ok;
+    });
+    const junk = proxy.chat(chatReq(undefined, SEAT_KEY.replace(/\.[^.]+$/, ".junkjunkjunkjunk")), POOL);
+    await new Promise((r) => setTimeout(r, 5));
+    const realP = proxy.chat(chatReq(), POOL);
+    release();
+    expect((await realP).status).toBe(200);
+    await junk;
+  });
+
+  it("'aborted' in a contended-write message stays 503, a real timeout is 504", async () => {
+    let { proxy } = setup(new InvokeError("transaction aborted: contended", 503));
+    expect((await proxy.chat(chatReq(), POOL)).status).toBe(503);
+    const t = new Error("signal timed out");
+    t.name = "TimeoutError";
+    ({ proxy } = setup(t));
+    expect((await proxy.chat(chatReq(), POOL)).status).toBe(504);
   });
 
   it("contended write (503) → retryable", async () => {

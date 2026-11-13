@@ -70,6 +70,20 @@ export function summarise(seats: readonly SeatRow[], internal: readonly string[]
   };
 }
 
+// The public report must not turn every request into an admin contract call.
+let exportCache: { at: number; v: { seats: SeatRow[]; version: string } } | null = null;
+async function cachedExport(contract: ContractPort, nowMs: number) {
+  if (exportCache && nowMs - exportCache.at < 60_000) return exportCache.v;
+  const v = await contract.admin<{ seats: SeatRow[]; version: string }>("seat-export", {});
+  exportCache = { at: nowMs, v };
+  return v;
+}
+
+/** Test hook. */
+export function resetReportCache(): void {
+  exportCache = null;
+}
+
 /** GET /api/report?from&to (public): org-wide aggregates only. */
 export async function getReport(req: Request, contract: ContractPort, org: OrgPort, cfg: ServerConfig, nowMs = Date.now()): Promise<Response> {
   const u = new URL(req.url);
@@ -78,8 +92,8 @@ export async function getReport(req: Request, contract: ContractPort, org: OrgPo
   if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > 31 * DAY * 1000)
     return err(400, "keypool_bad_window", "from/to must be epoch ms, from < to, window ≤ 31 days.");
   const [exp, usage] = await Promise.all([
-    contract.admin<{ seats: SeatRow[]; version: string }>("seat-export", {}),
-    org.usageEvidence(from, to).catch((e: Error): UsageEvidence | { error: string } => ({ error: e.message.slice(0, 120) })),
+    cachedExport(contract, nowMs),
+    org.usageEvidence(from, to).catch((): UsageEvidence | { error: string } => ({ error: "T3 usage report unavailable right now" })),
   ]);
   return json(
     {
@@ -88,6 +102,7 @@ export async function getReport(req: Request, contract: ContractPort, org: OrgPo
       t3: usage,
       contract_version: exp.version,
       network: "T3 testnet",
+      note: "signature_check proves the report bytes hash to payload_hash and the signature recovers node_id; whether node_id belongs to the T3 node set is not checked here",
     },
     200,
     { "cache-control": "public, max-age=60" },
