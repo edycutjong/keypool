@@ -13,7 +13,8 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
 - **Maps** (`private`, readers = writers = this contract, created by `scripts/spike.ts deploy`, not yet
   run): `kp-config`, `kp-keys`, `kp-pools`, `kp-seats`, `kp-invites` (keyed by sha256 of the invite code),
   `kp-tickets` (sha256 of the browser's nonce → host-stamped DID, 5 min), `kp-enroll`, `kp-index` (pool ids;
-  the host KV has no scan; also per-owner pool lists and the global minted-seat count).
+  Keypool does not import the host KV `scan`; also per-owner pool lists, the global minted-seat count and
+  the global top-up total).
 - **Request policy**: only text chat-completions; forwarded fields are an allowlist (`model`, `messages`,
   `temperature`, `top_p`, `stop`, `max_tokens`, `stream`, `presence_penalty`, `frequency_penalty`,
   `seed`); `tools`, `tool_choice`, `functions`, `function_call` and `response_format` are refused with a

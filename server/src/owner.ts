@@ -4,7 +4,7 @@
 // the contract seat; both contract calls are idempotent, so a crash in between is retried safely.
 import { randomBytes } from "node:crypto";
 import type { ContractPort, OrgPort, ServerConfig } from "./ports.js";
-import { err, json, readJson, DID_RE } from "./http.js";
+import { err, isDeleted, json, readJson, DID_RE } from "./http.js";
 import { requireRole } from "./session.js";
 
 type Act = "revoke" | "reissue" | "kill" | "unkill" | "caps" | "invite" | "topup";
@@ -17,8 +17,14 @@ async function ownerBody(req: Request, cfg: ServerConfig, pool: string) {
   return { owner: who.did, body };
 }
 
-function isDeleted(e: unknown): boolean {
-  return /not.?found|unknown agent|deleted|404/i.test(String((e as Error)?.message ?? e));
+async function deleteAll(org: OrgPort, agents: readonly string[]): Promise<void> {
+  for (const a of agents) {
+    try {
+      await org.revoke(a);
+    } catch (e) {
+      if (!isDeleted(e)) throw e;
+    }
+  }
 }
 
 /** GET /api/pools/:id → pool-status + the pool's activity rows grouped by seat (last 7 days). */
@@ -57,20 +63,20 @@ export async function postOwner(req: Request, pool: string, act: Act, contract: 
       // pool-status (the seat must be listed in this owner's pool).
       const st = await contract.admin<{ seats?: Array<{ agent_did: string }> }>("pool-status", base);
       if (!st.seats?.some((s) => s.agent_did === agent)) return err(404, "keypool_unknown_seat", "That seat is not in this pool.");
-      try {
-        await org.revoke(agent);
-      } catch (e) {
-        if (!isDeleted(e)) throw e;
+      if (act === "revoke") {
+        // Revoke: the T3 agent first (its key stops authenticating at once), then the contract seat.
+        await deleteAll(org, [agent]);
+        const out = await contract.admin<{ delete_agents?: string[] }>("revoke-seat", { ...base, agent_did: agent });
+        // A revoke that lands mid re-mint names the freshly minted, never-delivered agent too.
+        await deleteAll(org, out.delete_agents ?? []);
+        return json(out);
       }
-      const out = await contract.admin<{ delete_agents?: string[] }>(act === "revoke" ? "revoke-seat" : "reissue-seat", { ...base, agent_did: agent });
-      // A revoke that lands mid re-mint names the freshly minted, never-delivered agent too.
-      for (const extra of out.delete_agents ?? []) {
-        try {
-          await org.revoke(extra);
-        } catch (e) {
-          if (!isDeleted(e)) throw e;
-        }
-      }
+      // Re-issue: the contract first, because it checks the seat budget BEFORE anything is revoked
+      // (a refused re-issue leaves the member's seat working); it marks the seat revoked, so the
+      // contract refuses that key even before the agent is deleted. Both steps are idempotent.
+      const out = await contract.admin<{ ok: boolean; status?: number; code?: string; message?: string; delete_agents?: string[] }>("reissue-seat", { ...base, agent_did: agent });
+      if (!out.ok) return err(out.status ?? 409, out.code ?? "keypool_reissue_refused", out.message ?? "Re-issue refused.");
+      await deleteAll(org, [agent, ...(out.delete_agents ?? [])]);
       return json(out);
     }
     case "kill":

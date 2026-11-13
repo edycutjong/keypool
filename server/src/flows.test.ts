@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRouter } from "./index.js";
 import { sign, verify } from "./session.js";
 import { seatLabel } from "./join.js";
-import { resetReportCache, summarise, type SeatRow } from "./report.js";
+import { summarise, type SeatRow } from "./report.js";
 import { AGENT, FakeContract, FakeOrg, MEMBER, OTHER_POOL, OWNER, POOL, SEAT_KEY, cfg, cookieFor, post, type Call } from "./fakes.test-util.js";
 
 const NONCE = "n".repeat(32);
@@ -62,8 +62,8 @@ describe("POST /api/join", () => {
     expect(j.api_key).toBe(SEAT_KEY);
     expect(j.base_url).toBe(`https://keypool.example/p/${POOL}/v1`);
     expect(j.member_grants[0]).toMatchObject({ grantee: AGENT, function: "chat", allowed_hosts: ["dashscope-intl.aliyuncs.com"] });
-    expect(log.map((c) => c[0])).toEqual(["admin:begin-join", "mint", "admin:record-agent", "topUp", "assignOwner", "addOrgEdge", "admin:bind-seat", "admin:seat-status"]);
-    expect(log[1]).toEqual(["mint", `kp-${POOL}-0`, cfg.initialCredits]);
+    expect(log.map((c) => c[0])).toEqual(["admin:begin-join", "admin:seat-status", "mint", "admin:record-agent", "topUp", "assignOwner", "addOrgEdge", "admin:bind-seat"]);
+    expect(log[2]).toEqual(["mint", `kp-${POOL}-0`, cfg.initialCredits]);
     const bind = log.find((c) => c[0] === "admin:bind-seat")![1] as Record<string, unknown>;
     expect(bind).toMatchObject({ acting_did: MEMBER, agent_did: AGENT, member_label: "r***@gmail.com", key_id: "0123456789abcdef" });
     expect(JSON.stringify(log)).not.toContain("rina@");
@@ -73,7 +73,9 @@ describe("POST /api/join", () => {
     const { route, contract, log } = rig();
     joinReplies(contract, { delete_agents: ["did:t3n:" + "b2".repeat(20)] });
     await route(post("/api/join", { pool: POOL }, { cookie: cookieFor(MEMBER, [], [POOL]) }));
-    expect(log.map((c) => c[0]).slice(0, 3)).toEqual(["admin:begin-join", "revoke", "mint"]);
+    const names = log.map((c) => c[0]);
+    expect(names.slice(0, 2)).toEqual(["admin:begin-join", "revoke"]);
+    expect(names.indexOf("revoke")).toBeLessThan(names.indexOf("mint"));
   });
 
   it("a failed stale delete stops the join before any mint", async () => {
@@ -82,6 +84,14 @@ describe("POST /api/join", () => {
     org.revokeError = new Error("T3 unavailable");
     expect((await route(post("/api/join", { pool: POOL }, { cookie: cookieFor(MEMBER, [], [POOL]) }))).status).toBe(500);
     expect(log.some((c) => c[0] === "mint")).toBe(false);
+  });
+
+  it("a refused record-agent (revoked meanwhile) deletes the fresh agent", async () => {
+    const { route, contract, log } = rig();
+    joinReplies(contract);
+    contract.replies["record-agent"] = new Error("record-agent: enrollment is not minting");
+    expect((await route(post("/api/join", { pool: POOL }, { cookie: cookieFor(MEMBER, [], [POOL]) }))).status).toBe(500);
+    expect(log.map((c) => c[0]).slice(-2)).toEqual(["admin:record-agent", "revoke"]);
   });
 
   it("a refused bind deletes the fresh agent", async () => {
@@ -114,6 +124,8 @@ describe("POST /api/join", () => {
     expect(seatLabel("x".repeat(100)).length).toBe(48);
     expect(Buffer.byteLength(seatLabel("日本語".repeat(30)))).toBeLessThanOrEqual(48);
     expect(seatLabel(42)).toBe("");
+    expect(seatLabel("😀ina@x.com")).toBe("😀***@x.com");
+    expect(seatLabel("a\ud800b")).toBe("ab");
   });
 });
 
@@ -141,11 +153,20 @@ describe("owner actions", () => {
     expect(log.filter((c) => c[0] === "revoke" && c[1] === other).length).toBe(0);
   });
 
-  it("re-issue deletes then reopens", async () => {
+  it("re-issue: contract first (budget check), then the agent is deleted", async () => {
     const { route, contract, log } = rig();
     contract.replies["pool-status"] = seats;
     await route(post(`/api/pools/${POOL}/reissue`, { agent_did: AGENT }, owner()));
-    expect(log.map((c) => c[0])).toEqual(["admin:pool-status", "revoke", "admin:reissue-seat"]);
+    expect(log.map((c) => c[0])).toEqual(["admin:pool-status", "admin:reissue-seat", "revoke"]);
+  });
+
+  it("a refused re-issue deletes nothing (the member's seat keeps working)", async () => {
+    const { route, contract, org } = rig();
+    contract.replies["pool-status"] = seats;
+    contract.replies["reissue-seat"] = { ok: false, status: 503, code: "keypool_capacity", message: "budget" };
+    const r = await route(post(`/api/pools/${POOL}/reissue`, { agent_did: AGENT }, owner()));
+    expect(r.status).toBe(503);
+    expect(org.calls.length).toBe(0);
   });
 
   it("a member or another owner cannot act on the pool", async () => {
@@ -239,7 +260,6 @@ describe("report + traction", () => {
   });
 
   it("GET /api/report: aggregates only, window bounded", async () => {
-    resetReportCache();
     const { route, contract } = rig();
     contract.replies["seat-export"] = { ok: true, version: "1.0.0", seats: [row({ calls_ok: 2, days_active: 1, last_day: 1 })] };
     const r = await route(new Request("https://keypool.example/api/report"));
@@ -248,6 +268,21 @@ describe("report + traction", () => {
     expect(j.t3.report_sha256).toHaveLength(64);
     expect(JSON.stringify(j)).not.toContain(MEMBER);
     expect((await route(new Request("https://keypool.example/api/report?from=0&to=99999999999"))).status).toBe(400);
+  });
+});
+
+describe("report cache", () => {
+  it("is per contract port: two routers never share a seat export", async () => {
+    const a = rig();
+    const b = rig();
+    const row = { pool: POOL, idx: 0, agent_did: AGENT, member_did: MEMBER, status: "active", created_at: 0, replaces: null, replaced_by: null, calls_ok: 1, days_active: 1, last_day: 1, tok_total: 0 };
+    a.contract.replies["seat-export"] = { ok: true, version: "1", seats: [row] };
+    b.contract.replies["seat-export"] = { ok: true, version: "1", seats: [] };
+    const ja = await (await a.route(new Request("https://keypool.example/api/report"))).json();
+    const jb = await (await b.route(new Request("https://keypool.example/api/report"))).json();
+    expect([ja.traction.active, jb.traction.active]).toEqual([1, 0]);
+    await a.route(new Request("https://keypool.example/api/report"));
+    expect(a.contract.calls.filter((c) => c[0] === "admin:seat-export").length).toBe(1);
   });
 });
 

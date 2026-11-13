@@ -9,7 +9,7 @@ import { verifyUsageReport, type ReportCheck } from "./verify.js";
 
 export interface MintedSeat {
   agentDid: string;
-  /** The seat's T3 API key: shown once to the member, never stored by Keypool. */
+  /** The seat's T3 API key: shown once to the member; the API never stores it. */
   apiKey: string;
   keyId: string;
 }

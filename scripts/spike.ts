@@ -7,16 +7,16 @@
 //                                     #   → member's own updateMemberDelegation (allowed_hosts = upstream)
 //   npm run spike -- pool <email>     # owner email-OTP session → create-pool → seal-key (Qwen key from ~/.config/qwen) → pool-status
 //   npm run spike -- latency [n]      # n (default 20, max 30) `invoke` chat calls with the seat key → p50/p95 vs the 30 s cap
-//                                     #   (needs a seat bound to the pool: run `flow` first, which joins through /api/join;
-//                                     #   `seat` alone does not bind one)
+//                                     #   (needs an ACTIVE seat bound to the pool: `flow --keep` leaves one; plain `flow`
+//                                     #   revokes its seat at the end, and `seat` alone binds nothing)
 //   npm run spike -- usage            # getOrgUsageReport + getOrgActivityCountForWindow
-//   npm run spike -- flow <owner email> <member email>
+//   npm run spike -- flow <owner email> <member email> [--keep]
 //                                     # the whole core flow through the real API router (server/) on testnet:
 //                                     #   owner ticket → session → invite → member claim-seat → session → /api/join
 //                                     #   → member edge → discoverCheckDelegation → chat via the proxy → wrong model 400
 //                                     #   → cap 429 (no egress) → revoke → 401, fingerprint unchanged (AC-2/3/4)
 //
-// Credentials are read from ~/.config/t3/keypool.env (T3_API_KEY=, T3_DID=, optional T3_ORG_DID=),
+// Credentials are read from ~/.config/t3/keypool.env (T3_API_KEY=, optional T3_ORG_DID=),
 // never from this repo. Spike state that must persist between stages (contract name and version,
 // pool id, the seat's DIDs and its one-time API key) goes to ~/.config/t3/keypool-spike.json, mode
 // 0600, never into the repo. Emails are redacted from everything saved to evidence/; DIDs are
@@ -267,8 +267,9 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
     save("usage-report", { stage: "usage", ...ev });
   },
 
-  async flow([ownerEmail, memberEmail]) {
-    if (!ownerEmail || !memberEmail) throw new Error("usage: spike flow <owner email> <member email> (team inboxes, labelled as such)");
+  async flow([ownerEmail, memberEmail, flag]) {
+    if (!ownerEmail || !memberEmail) throw new Error("usage: spike flow <owner email> <member email> [--keep] (team inboxes, labelled as such)");
+    const keep = flag === "--keep";
     const st = loadState();
     const contract = need(st, "contract", "deploy");
     const version = need(st, "version", "deploy");
@@ -319,6 +320,10 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
     await call(`/api/pools/${pool}/caps`, { cap_req_day: 1 }, { cookie: ownerCookie });
     await step("AC-3 over cap → 429 (refused before egress)", () => chat(hello), (r) => r.status === 429, (r) => r.status);
     await call(`/api/pools/${pool}/caps`, { cap_req_day: 40 }, { cookie: ownerCookie });
+    if (keep) {
+      save("flow", { stage: "flow", member_label: "team test inboxes (not external users)", owner_did: shortDid(owner.did), member_did: shortDid(member.did), pass: steps.every((s) => s.ok), kept_seat: true, steps });
+      return; // seat left active for `latency`
+    }
     await step("AC-4 revoke (deleteAgent → revoke-seat)", () => call(`/api/pools/${pool}/revoke`, { agent_did: joined.agent_did }, { cookie: ownerCookie }), (r) => r.status === 200);
     await step("AC-4 revoked seat → 401", () => chat(hello), (r) => r.status === 401, (r) => r.status);
     const fp1 = ((await (await route(new Request(`${PUBLIC}/api/pools/${pool}`, { headers: { cookie: ownerCookie } }))).json()) as { pool?: { fp?: string } }).pool?.fp;

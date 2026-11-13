@@ -12,8 +12,8 @@ pub const MAP_SEATS: &str = "kp-seats";
 pub const MAP_INVITES: &str = "kp-invites";
 pub const MAP_TICKETS: &str = "kp-tickets";
 pub const MAP_ENROLL: &str = "kp-enroll";
-/// `kp-index/pools`: every pool id, in creation order (the host KV has no scan, so `seat-export`
-/// walks this list).
+/// `kp-index/pools`: every pool id, in creation order. Keypool does not import the host KV `scan`,
+/// so `seat-export` walks this list.
 pub const MAP_INDEX: &str = "kp-index";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +27,13 @@ pub struct Config {
     /// Credits an owner may top up per pool, in total.
     #[serde(default = "default_max_pool_topup")]
     pub max_pool_topup: u64,
+    /// Credits all owners together may top up.
+    #[serde(default = "default_max_total_topup")]
+    pub max_total_topup: u64,
+}
+
+pub fn default_max_total_topup() -> u64 {
+    20_000
 }
 
 pub fn default_max_seats() -> u32 {
@@ -74,6 +81,9 @@ pub struct Pool {
     /// Credits topped up through `note-topup` (bounded by `Config.max_pool_topup`).
     #[serde(default)]
     pub topped_up: u64,
+    /// Fresh joins between begin-join and bind-seat (they hold a slot against the seat limit).
+    #[serde(default)]
+    pub reserved: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,4 +176,7 @@ pub struct Enrollment {
     /// API got past the deletes, so a failed delete is re-listed on the next attempt.
     #[serde(default)]
     pub pending_delete: Vec<String>,
+    /// This enrollment holds one of the pool's reserved slots (a fresh join in progress).
+    #[serde(default)]
+    pub reserved: bool,
 }

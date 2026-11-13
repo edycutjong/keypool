@@ -50,3 +50,9 @@ export async function readJson<T>(req: Request, maxBytes: number, requireJsonTyp
 
 export const DID_RE = /^did:t3n:[0-9a-f]{40}$/;
 export const POOL_RE = /^[0-9a-f]{16}$/;
+
+/** T3's "this agent is already gone" in any of its observed shapes (retry-safe deletes). */
+export function isDeleted(e: unknown): boolean {
+  const status = (e as { status?: number })?.status;
+  return status === 404 || /not.?found|unknown agent|does not exist|already deleted|deleted|\b404\b/i.test(String((e as Error)?.message ?? e));
+}

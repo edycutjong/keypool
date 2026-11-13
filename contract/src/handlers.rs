@@ -84,6 +84,7 @@ struct InitIn {
     org_did: String,
     max_seats: Option<u32>,
     max_pool_topup: Option<u64>,
+    max_total_topup: Option<u64>,
 }
 
 /// One-time setup, callable only by the tenant that owns the contract (so no other DID can front-run
@@ -103,6 +104,7 @@ pub fn init(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         version: CONTRACT_VERSION.into(),
         max_seats: i.max_seats.unwrap_or_else(default_max_seats),
         max_pool_topup: i.max_pool_topup.unwrap_or_else(default_max_pool_topup),
+        max_total_topup: i.max_total_topup.unwrap_or_else(default_max_total_topup),
     };
     put(h, MAP_CONFIG, "main", &cfg)?;
     Ok(serde_json::to_vec(&json!({"ok": true, "admin_did": cfg.admin_did, "version": cfg.version})).unwrap_or_default())
@@ -159,6 +161,12 @@ pub fn create_pool(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
     if get::<Pool>(h, MAP_POOLS, &id)?.is_some() {
         return Err("create-pool: retry (id collision)".into());
     }
+    // Checked before any write, so a refused call leaves no pool behind even without a rollback.
+    let owner_key = format!("owner:{owner}");
+    let mut mine: Vec<String> = get(h, MAP_INDEX, &owner_key)?.unwrap_or_default();
+    if mine.len() >= MAX_POOLS_PER_OWNER {
+        return Err(format!("create-pool: at most {MAX_POOLS_PER_OWNER} pools per owner"));
+    }
     let pool = Pool {
         id: id.clone(),
         owner_did: owner,
@@ -177,13 +185,9 @@ pub fn create_pool(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         seats: Vec::new(),
         created_at: now,
         topped_up: 0,
+        reserved: 0,
     };
     put(h, MAP_POOLS, &id, &pool)?;
-    let owner_key = format!("owner:{}", pool.owner_did);
-    let mut mine: Vec<String> = get(h, MAP_INDEX, &owner_key)?.unwrap_or_default();
-    if mine.len() >= MAX_POOLS_PER_OWNER {
-        return Err(format!("create-pool: at most {MAX_POOLS_PER_OWNER} pools per owner"));
-    }
     mine.push(id.clone());
     put(h, MAP_INDEX, &owner_key, &mine)?;
     let mut index: Vec<String> = get(h, MAP_INDEX, "pools")?.unwrap_or_default();

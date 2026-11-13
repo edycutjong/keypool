@@ -107,6 +107,14 @@ describe("proxy: POST chat/completions", () => {
     expect(contract.calls.length).toBe(0);
   });
 
+  it("a key that failed to resolve is not looked up again for 10 s", async () => {
+    const { proxy, org } = setup();
+    org.whoamiReply = new InvokeError("unknown principal", 401);
+    await proxy.chat(chatReq(), POOL);
+    await proxy.chat(chatReq(), POOL);
+    expect(org.calls.filter((c) => c[0] === "whoami").length).toBe(1);
+  });
+
   it("a junk secret with a known key id cannot hold the seat's lock", async () => {
     let release!: () => void;
     const gate = new Promise<void>((res) => (release = res));

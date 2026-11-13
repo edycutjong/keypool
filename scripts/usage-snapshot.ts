@@ -1,8 +1,9 @@
 // Daily traction evidence: T3's signed org usage report for the last 24 h (+ its offline hash and
 // signature check), the org activity count, and Keypool's own seat counters from the contract,
 // written to evidence/usage/YYYY-MM-DD.json. No emails (the report is redacted if it carries any,
-// and then says so), no seat labels, no keys; internal DIDs from evidence/internal-dids.json are
-// excluded from every count and listed only as a number.
+// and then says so), no seat labels, no keys. Internal DIDs from evidence/internal-dids.json are
+// excluded from Keypool's own seat counts (traction, external_member_dids, per-pool rows) and
+// listed only as a number; T3's signed report and activity_count are org-wide and include them.
 //
 //   npm run usage-snapshot             # window = the previous 24 h, ending now
 //

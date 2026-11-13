@@ -1,6 +1,7 @@
 // Offline check of T3's signed org usage report, so /traction can show "signature verified" rather
-// than "T3 said so". What it proves: the report bytes hash to `payload_hash`, and the signature over
-// that hash recovers to `node_id` (and `pub_key`, when given, derives the same address). What it
+// than "T3 said so". What it proves: the report bytes hash to `payload_hash`, and the signature (over
+// that hash, or EIP-191 over the report bytes) recovers to `node_id` (and `pub_key`, when given,
+// derives the same address). What it
 // does NOT prove offline: that `node_id` is a member of the T3 node set — that needs the cluster's
 // trust manifest, and /api/report states it in its `note`. The exact `alg` / `sig` encodings are not documented
 // (the spike's `usage` stage will save the first real report verbatim, AC-0 (f)), so every

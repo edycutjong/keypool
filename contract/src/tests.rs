@@ -783,3 +783,77 @@ fn join_refused_on_a_paused_pool_and_counters_carry_tok_today() {
     let st = call(enroll::seat_status, h.as_(AGENT2), json!({"pool": id})).unwrap();
     assert_eq!((st["seat"]["req_today"].as_u64(), st["seat"]["tok_month"].as_u64()), (Some(0), Some(before.tok_month)));
 }
+
+// ---- QA round 2 (P1b) -------------------------------------------------------------------------
+
+fn set_reserved(h: &mut Fake, id: &str, n: u32) {
+    let mut p = h.pool(id);
+    p.reserved = n;
+    let m = h.map(MAP_POOLS);
+    h.kv_put(&m, id.as_bytes(), &serde_json::to_vec(&p).unwrap()).unwrap();
+}
+
+#[test]
+fn reissue_works_on_a_revoked_seat_and_is_not_stranded_by_a_full_pool() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(enroll::revoke_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    // Pool now "full" for fresh joins; the owner's re-issue of the revoked seat still completes.
+    set_reserved(&mut h, &id, enroll::MAX_POOL_SEATS as u32);
+    let r = call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    assert_eq!(r["status"], "reopened");
+    let r = mint(&mut h, &id, MEMBER, AGENT2);
+    assert_eq!(r["replaces"], AGENT);
+    call(enroll::claim_seat, h.as_(MEMBER2), json!({"code": CODE, "nonce_hash": nh(5)})).unwrap();
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER2})).unwrap();
+    assert_eq!(r["code"], "keypool_pool_full");
+}
+
+#[test]
+fn concurrent_fresh_joins_reserve_slots_before_bind() {
+    let (mut h, id) = invite_setup();
+    set_reserved(&mut h, &id, enroll::MAX_POOL_SEATS as u32 - 1);
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    call(enroll::claim_seat, h.as_(MEMBER2), json!({"code": CODE, "nonce_hash": nh(2)})).unwrap();
+    assert_eq!(call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap()["ok"], true);
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER2})).unwrap();
+    assert_eq!(r["code"], "keypool_pool_full");
+    // Binding converts the reservation into a seat (no double count).
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    let p = h.pool(&id);
+    assert_eq!((p.seats.len(), p.reserved), (1, enroll::MAX_POOL_SEATS as u32 - 1));
+}
+
+#[test]
+fn reissue_refused_up_front_at_the_global_budget() {
+    let mut h = Fake::new();
+    call(handlers::init, &mut h, json!({"org_did": ADMIN, "max_seats": 1})).unwrap();
+    let id = call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap()["pool"].as_str().unwrap().to_string();
+    call(handlers::seal_key, h.as_(OWNER), json!({"pool": id, "key": KEY})).unwrap();
+    call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE})).unwrap();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    let r = call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    assert_eq!(r["code"], "keypool_capacity");
+    assert_eq!(h.seat(AGENT).status, SeatStatus::Active, "nothing revoked when refused");
+}
+
+#[test]
+fn global_topup_budget_and_refused_pool_leaves_nothing() {
+    let mut h = Fake::new();
+    call(handlers::init, &mut h, json!({"org_did": ADMIN, "max_total_topup": 50})).unwrap();
+    for n in 0..3 {
+        h.now += n + 1;
+        call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap();
+    }
+    h.now += 10;
+    assert!(call(handlers::create_pool, h.as_(OWNER), pool_input()).is_err());
+    assert_eq!(h.pool_ids().len(), 3, "a refused create-pool writes no pool");
+    let id = h.pool_ids()[0].clone();
+    call(handlers::seal_key, h.as_(OWNER), json!({"pool": id, "key": KEY})).unwrap();
+    call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE})).unwrap();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    assert_eq!(call(enroll::note_topup, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT, "amount": 50})).unwrap()["ok"], true);
+    let r = call(enroll::note_topup, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT, "amount": 1})).unwrap();
+    assert_eq!(r["code"], "keypool_topup_budget");
+}

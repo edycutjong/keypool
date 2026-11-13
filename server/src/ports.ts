@@ -14,7 +14,7 @@ export interface ContractPort {
 
 export interface MintedSeat {
   agentDid: string;
-  /** Shown to the member once; Keypool never stores it. */
+  /** Shown to the member once; the API never stores it. */
   apiKey: string;
   keyId: string;
 }
@@ -48,7 +48,7 @@ export interface ServerConfig {
   sessionSecret: string;
   /** Canonical contract id the member edge names, e.g. `z:<tid>:keypool`. */
   contractId: string;
-  /** Credits minted with the agent (one day of measured use). */
+  /** Credits minted with the agent (sized to about one day of use once AC-0 (d) measures credits per call). */
   initialCredits: number;
   /** Credits funded after the agent is recorded (the rest of the horizon); 0 = none. */
   followUpCredits: number;

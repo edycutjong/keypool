@@ -381,6 +381,7 @@ mod tests {
             seats: vec![],
             created_at: 0,
             topped_up: 0,
+            reserved: 0,
         }
     }
 

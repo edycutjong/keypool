@@ -1,6 +1,7 @@
 // The usage report behind /traction: T3's signed org usage report + activity count for a window,
-// joined with the contract's seat export. Only DIDs leave this function, never emails or labels,
-// and internal (team / test) DIDs are excluded from every count.
+// joined with the contract's seat export. Only counts leave this function, never emails or labels.
+// Internal (team / test) DIDs are excluded from Keypool's own seat counts; T3's signed report and
+// activity count are org-wide and include them (the response says so).
 import type { ContractPort, OrgPort, ServerConfig, UsageEvidence } from "./ports.js";
 import { err, json } from "./http.js";
 
@@ -70,30 +71,52 @@ export function summarise(seats: readonly SeatRow[], internal: readonly string[]
   };
 }
 
-// The public report must not turn every request into an admin contract call.
-let exportCache: { at: number; v: { seats: SeatRow[]; version: string } } | null = null;
+// The public report must not turn every request into an admin contract call or a T3 report fetch:
+// per contract port (so two routers never share data), seat-export is cached 60 s and usage
+// evidence per minute-rounded window (the last 16 windows).
+interface Cache {
+  exp?: { at: number; v: { seats: SeatRow[]; version: string } };
+  usage: Map<string, { at: number; v: UsageEvidence | { error: string } }>;
+}
+const caches = new WeakMap<ContractPort, Cache>();
+const TTL_MS = 60_000;
+
+function cacheFor(contract: ContractPort): Cache {
+  let c = caches.get(contract);
+  if (!c) caches.set(contract, (c = { usage: new Map() }));
+  return c;
+}
+
 async function cachedExport(contract: ContractPort, nowMs: number) {
-  if (exportCache && nowMs - exportCache.at < 60_000) return exportCache.v;
+  const c = cacheFor(contract);
+  if (c.exp && nowMs - c.exp.at < TTL_MS) return c.exp.v;
   const v = await contract.admin<{ seats: SeatRow[]; version: string }>("seat-export", {});
-  exportCache = { at: nowMs, v };
+  c.exp = { at: nowMs, v };
   return v;
 }
 
-/** Test hook. */
-export function resetReportCache(): void {
-  exportCache = null;
+async function cachedUsage(contract: ContractPort, org: OrgPort, from: number, to: number, nowMs: number) {
+  const c = cacheFor(contract);
+  const k = `${from}-${to}`;
+  const hit = c.usage.get(k);
+  if (hit && nowMs - hit.at < TTL_MS) return hit.v;
+  const v = await org.usageEvidence(from, to).catch((): { error: string } => ({ error: "T3 usage report unavailable right now" }));
+  c.usage.set(k, { at: nowMs, v });
+  if (c.usage.size > 16) c.usage.delete(c.usage.keys().next().value as string);
+  return v;
 }
 
 /** GET /api/report?from&to (public): org-wide aggregates only. */
 export async function getReport(req: Request, contract: ContractPort, org: OrgPort, cfg: ServerConfig, nowMs = Date.now()): Promise<Response> {
   const u = new URL(req.url);
-  const to = Number(u.searchParams.get("to") ?? nowMs);
-  const from = Number(u.searchParams.get("from") ?? to - 7 * DAY * 1000);
+  const MIN = 60_000;
+  const to = Math.floor(Number(u.searchParams.get("to") ?? nowMs) / MIN) * MIN;
+  const from = Math.floor(Number(u.searchParams.get("from") ?? to - 7 * DAY * 1000) / MIN) * MIN;
   if (!Number.isFinite(from) || !Number.isFinite(to) || from >= to || to - from > 31 * DAY * 1000)
     return err(400, "keypool_bad_window", "from/to must be epoch ms, from < to, window ≤ 31 days.");
   const [exp, usage] = await Promise.all([
     cachedExport(contract, nowMs),
-    org.usageEvidence(from, to).catch((): UsageEvidence | { error: string } => ({ error: "T3 usage report unavailable right now" })),
+    cachedUsage(contract, org, from, to, nowMs),
   ]);
   return json(
     {
@@ -102,7 +125,7 @@ export async function getReport(req: Request, contract: ContractPort, org: OrgPo
       t3: usage,
       contract_version: exp.version,
       network: "T3 testnet",
-      note: "signature_check proves the report bytes hash to payload_hash and the signature recovers node_id; whether node_id belongs to the T3 node set is not checked here",
+      note: "t3.check proves the report bytes hash to payload_hash and the signature recovers node_id; whether node_id belongs to the T3 node set is not checked here. traction excludes internal DIDs; T3's report and activity_count are org-wide and include them.",
     },
     200,
     { "cache-control": "public, max-age=60" },

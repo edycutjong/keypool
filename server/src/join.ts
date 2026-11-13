@@ -9,7 +9,7 @@
 // The member's browser then signs the member edge (`updateMemberDelegation`, allowed_hosts = the
 // pool's one upstream host) — only their own session can write a grant in their name.
 import type { ContractPort, OrgPort, ServerConfig } from "./ports.js";
-import { err, json, readJson, POOL_RE } from "./http.js";
+import { err, isDeleted, json, readJson, POOL_RE } from "./http.js";
 import { requireRole } from "./session.js";
 import { seatGrants } from "../../t3/src/grants.js";
 
@@ -36,7 +36,9 @@ export function seatLabel(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const s = raw.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   const at = s.lastIndexOf("@");
-  return utf8Cut(at >= 1 ? `${s[0]}***${s.slice(at)}` : s, at >= 1 ? 64 : 48);
+  // `[...s][0]` is the first code point: `s[0]` would split an emoji into a lone surrogate, which
+  // the contract's JSON parser rejects.
+  return utf8Cut(at >= 1 ? `${[...s][0]}***${s.slice(at)}` : s, at >= 1 ? 64 : 48);
 }
 
 /** Cut to at most `max` UTF-8 bytes without splitting a character (the contract counts bytes). */
@@ -44,6 +46,7 @@ export function utf8Cut(s: string, max: number): string {
   let out = "";
   let n = 0;
   for (const ch of s) {
+    if (/^[\ud800-\udfff]$/.test(ch)) continue; // drop unpaired surrogates
     const b = Buffer.byteLength(ch);
     if (n + b > max) break;
     out += ch;
@@ -63,28 +66,31 @@ export async function postJoin(req: Request, contract: ContractPort, org: OrgPor
   const begin = await contract.admin<BeginJoin | Refusal>("begin-join", { pool, acting_did: member });
   if (!begin.ok) return err(begin.status, begin.code, begin.message ?? begin.code);
   // A crashed or undelivered earlier attempt: its agent must stop working before a new one exists.
+  // Any delete failure stops here; the contract keeps listing the agent until record-agent.
   for (const stale of begin.delete_agents) {
     try {
       await org.revoke(stale);
     } catch (e) {
-      // Already deleted is fine; anything else stops the join (retry is safe: begin-join re-runs).
-      if (!/not.?found|unknown|deleted/i.test(String((e as Error).message))) throw e;
+      if (!isDeleted(e)) throw e;
     }
   }
-  const seat = await org.mint(begin.seat_name, cfg.initialCredits);
-  await contract.admin("record-agent", { pool, acting_did: member, agent_did: seat.agentDid });
-  if (cfg.followUpCredits > 0) await org.topUp(seat.agentDid, cfg.followUpCredits);
-  await org.assignOwner(seat.agentDid, member);
-  await org.addOrgEdge(seat.agentDid);
-  const label = seatLabel(body.label);
-  try {
-    await contract.admin("bind-seat", { pool, acting_did: member, agent_did: seat.agentDid, member_label: label, key_id: seat.keyId });
-  } catch (e) {
-    await org.revoke(seat.agentDid).catch(() => undefined); // never leave a funded, unbound agent behind
-    throw e;
-  }
+  // Read what the member needs BEFORE minting: nothing after bind-seat may fail and lose the key.
   const status = await contract.admin<{ pool: { upstream_host: string; models: string[] } }>("seat-status", { pool, acting_did: member });
   const upstreamHost = status.pool.upstream_host;
+  const seat = await org.mint(begin.seat_name, cfg.initialCredits);
+  try {
+    await contract.admin("record-agent", { pool, acting_did: member, agent_did: seat.agentDid });
+    if (cfg.followUpCredits > 0) await org.topUp(seat.agentDid, cfg.followUpCredits);
+    await org.assignOwner(seat.agentDid, member);
+    await org.addOrgEdge(seat.agentDid);
+    await contract.admin("bind-seat", { pool, acting_did: member, agent_did: seat.agentDid, member_label: seatLabel(body.label), key_id: seat.keyId });
+  } catch (e) {
+    // e.g. the owner revoked meanwhile, so record-agent or bind-seat refuses: never leave a
+    // funded, unbound agent behind. (A crash here is covered by the contract's pending deletes
+    // once record-agent has run.)
+    await org.revoke(seat.agentDid).catch(() => undefined);
+    throw e;
+  }
   return json(
     {
       ok: true,

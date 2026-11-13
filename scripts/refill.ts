@@ -32,7 +32,7 @@ async function main() {
   const internal: string[] = existsSync(internalPath) ? (JSON.parse(readFileSync(internalPath, "utf8")) as { dids: string[] }).dids : [];
   const { contract, org } = await t3Ports({ adminKey: creds.T3_API_KEY, orgDid: creds.T3_ORG_DID, contractName: state.contract, contractId: state.contract, contractVersion: state.version });
   const { seats } = await contract.admin<{ seats: SeatRow[] }>("seat-export", {});
-  const targets = seats.filter((s) => s.status === "active" && !internal.includes(s.member_did));
+  const targets = seats.filter((s) => s.status === "active" && !internal.includes(s.member_did) && !internal.includes(s.agent_did));
   console.log(`${targets.length} active seat(s) × ${amount} credits = ${targets.length * amount}${apply ? "" : " (dry run; add --apply)"}`);
   for (const s of targets) {
     if (!apply) {

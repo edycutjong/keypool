@@ -34,6 +34,8 @@ export class Proxy {
   /** One call in flight per seat key (per instance; best-effort, never a security boundary). */
   private readonly inflight = new Set<string>();
   private readonly who = new Map<string, { v: Whoami; at: number }>();
+  /** Keys that failed to resolve, for 10 s: a stream of junk keys costs one T3 round trip each, once. */
+  private readonly bad = new Map<string, number>();
 
   constructor(
     private readonly contract: ContractPort,
@@ -58,12 +60,18 @@ export class Proxy {
     const id = Proxy.keyId(apiKey);
     const hit = this.who.get(id);
     if (hit && this.now() - hit.at < WHOAMI_TTL_MS) return hit.v;
+    const badAt = this.bad.get(id);
+    if (badAt !== undefined && this.now() - badAt < 10_000) throw new InvokeError("seat key does not resolve", 401);
     let v: Whoami;
     try {
       v = await this.org.whoami(apiKey);
     } catch (e) {
       // A deleted (revoked) agent's key no longer resolves: answer 401, never 502.
-      if (e instanceof InvokeError && (e.status === 401 || e.status === 403 || e.status === 404)) throw new InvokeError("seat key does not resolve", 401);
+      if (e instanceof InvokeError && (e.status === 401 || e.status === 403 || e.status === 404)) {
+        this.bad.set(id, this.now());
+        if (this.bad.size > 10_000) this.bad.clear();
+        throw new InvokeError("seat key does not resolve", 401);
+      }
       throw e;
     }
     this.who.set(id, { v, at: this.now() });
