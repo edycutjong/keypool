@@ -23,4 +23,20 @@ interface contracts {
     seal-key:     func(req: generic-input) -> result<list<u8>, string>;
     pool-status:  func(req: generic-input) -> result<list<u8>, string>;
     chat:         func(req: generic-input) -> result<list<u8>, string>;
+    open-invite:      func(req: generic-input) -> result<list<u8>, string>;
+    claim-seat:       func(req: generic-input) -> result<list<u8>, string>;
+    owner-ticket:     func(req: generic-input) -> result<list<u8>, string>;
+    member-ticket:    func(req: generic-input) -> result<list<u8>, string>;
+    redeem-ticket:    func(req: generic-input) -> result<list<u8>, string>;
+    begin-join:       func(req: generic-input) -> result<list<u8>, string>;
+    record-agent:     func(req: generic-input) -> result<list<u8>, string>;
+    bind-seat:        func(req: generic-input) -> result<list<u8>, string>;
+    confirm-delivery: func(req: generic-input) -> result<list<u8>, string>;
+    revoke-seat:      func(req: generic-input) -> result<list<u8>, string>;
+    reissue-seat:     func(req: generic-input) -> result<list<u8>, string>;
+    kill-pool:        func(req: generic-input) -> result<list<u8>, string>;
+    unkill-pool:      func(req: generic-input) -> result<list<u8>, string>;
+    set-caps:         func(req: generic-input) -> result<list<u8>, string>;
+    seat-status:      func(req: generic-input) -> result<list<u8>, string>;
+    seat-export:      func(req: generic-input) -> result<list<u8>, string>;
 }

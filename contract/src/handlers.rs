@@ -15,16 +15,16 @@ use crate::policy::{self, Deny};
 
 pub const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn parse<T: DeserializeOwned>(input: &[u8], f: &str) -> Result<T, String> {
+pub(crate) fn parse<T: DeserializeOwned>(input: &[u8], f: &str) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|e| format!("{f}: bad input: {e}"))
 }
 
 /// Same, but never echoes serde's message (it can quote the offending value, e.g. a key).
-fn parse_quiet<T: DeserializeOwned>(input: &[u8], f: &str) -> Result<T, String> {
+pub(crate) fn parse_quiet<T: DeserializeOwned>(input: &[u8], f: &str) -> Result<T, String> {
     serde_json::from_slice(input).map_err(|_| format!("{f}: bad input"))
 }
 
-fn get<T: DeserializeOwned>(h: &mut dyn Host, tail: &str, key: &str) -> Result<Option<T>, String> {
+pub(crate) fn get<T: DeserializeOwned>(h: &mut dyn Host, tail: &str, key: &str) -> Result<Option<T>, String> {
     let map = h.map(tail);
     match h.kv_get(&map, key.as_bytes())? {
         None => Ok(None),
@@ -32,27 +32,27 @@ fn get<T: DeserializeOwned>(h: &mut dyn Host, tail: &str, key: &str) -> Result<O
     }
 }
 
-fn put<T: Serialize>(h: &mut dyn Host, tail: &str, key: &str, v: &T) -> Result<(), String> {
+pub(crate) fn put<T: Serialize>(h: &mut dyn Host, tail: &str, key: &str, v: &T) -> Result<(), String> {
     let map = h.map(tail);
     let b = serde_json::to_vec(v).map_err(|e| e.to_string())?;
     h.kv_put(&map, key.as_bytes(), &b)
 }
 
-fn caller(h: &dyn Host) -> Result<String, String> {
+pub(crate) fn caller(h: &dyn Host) -> Result<String, String> {
     h.caller().ok_or_else(|| "unauthenticated: no calling DID".to_string())
 }
 
-fn config(h: &mut dyn Host) -> Result<Config, String> {
+pub(crate) fn config(h: &mut dyn Host) -> Result<Config, String> {
     get(h, MAP_CONFIG, "main")?.ok_or_else(|| "not initialised".to_string())
 }
 
-fn load_pool(h: &mut dyn Host, id: &str) -> Result<Pool, String> {
+pub(crate) fn load_pool(h: &mut dyn Host, id: &str) -> Result<Pool, String> {
     get(h, MAP_POOLS, id)?.ok_or_else(|| format!("unknown pool {id}"))
 }
 
 /// The owner acts directly, or the admin acts for the owner (`acting_did` = owner), e.g. when the
 /// API calls on the owner's behalf from a verified session ticket.
-fn require_owner(h: &mut dyn Host, pool: &Pool, acting_did: Option<&str>) -> Result<(), String> {
+pub(crate) fn require_owner(h: &mut dyn Host, pool: &Pool, acting_did: Option<&str>) -> Result<(), String> {
     let c = caller(h)?;
     if c == pool.owner_did {
         return Ok(());
@@ -64,7 +64,7 @@ fn require_owner(h: &mut dyn Host, pool: &Pool, acting_did: Option<&str>) -> Res
     Err("forbidden: caller is not the pool owner".into())
 }
 
-fn deny_json(d: &Deny, pool: &str, seat: Option<&Seat>) -> Vec<u8> {
+pub(crate) fn deny_json(d: &Deny, pool: &str, seat: Option<&Seat>) -> Vec<u8> {
     let seat_label = seat.map(|s| s.idx.to_string()).unwrap_or_default();
     let v = json!({
         "ok": false,
@@ -167,6 +167,9 @@ pub fn create_pool(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         created_at: now,
     };
     put(h, MAP_POOLS, &id, &pool)?;
+    let mut index: Vec<String> = get(h, MAP_INDEX, "pools")?.unwrap_or_default();
+    index.push(id.clone());
+    put(h, MAP_INDEX, "pools", &index)?;
     Ok(serde_json::to_vec(&json!({"ok": true, "pool": id})).unwrap_or_default())
 }
 
@@ -295,14 +298,23 @@ pub fn chat(h: &mut dyn Host, input: &[u8]) -> Result<Vec<u8>, String> {
         return Err("chat: request too large (256 KiB body limit)".into());
     }
     let i: ChatIn = parse_quiet(input, "chat")?;
-    let agent = caller(h)?;
+    let who = caller(h)?;
     let mut pool = load_pool(h, &i.pool)?;
+    // The host stamps either the seat agent (self `invoke`) or the member named by `pii_did`: an
+    // open testnet question (AC-0 (a)), so accept both. A member resolves to their bound seat.
+    let agent = match get::<Seat>(h, MAP_SEATS, &who)? {
+        Some(_) => who.clone(),
+        None => match get::<Enrollment>(h, MAP_ENROLL, &crate::enroll::enroll_key(&pool.id, &who))? {
+            Some(Enrollment { state: EnrollState::Bound, agent_did: Some(a), .. }) => a,
+            _ => who.clone(),
+        },
+    };
     let Some(mut seat) = get::<Seat>(h, MAP_SEATS, &agent)? else {
         let d = Deny { status: 403, code: "keypool_no_seat", message: "caller holds no seat".into(), deny: "seat", reset_ms: None };
         // `seen_caller` tells the spike which DID the host stamps on a delegated `invoke`
         // (the seat agent, or the member named by `pii_did`): an open testnet question.
         let mut v: Value = serde_json::from_slice(&deny_json(&d, &pool.id, None)).unwrap_or_default();
-        v["seen_caller"] = Value::String(short_did(&agent));
+        v["seen_caller"] = Value::String(short_did(&who));
         return Ok(serde_json::to_vec(&v).unwrap_or_default());
     };
     let now = h.now_secs();
@@ -409,7 +421,7 @@ fn scrub(body: Vec<u8>, key: &[u8]) -> Vec<u8> {
     out
 }
 
-fn short_did(did: &str) -> String {
+pub(crate) fn short_did(did: &str) -> String {
     match did.strip_prefix("did:t3n:") {
         Some(h) if h.len() > 8 => format!("did:t3n:{}…{}", &h[..4], &h[h.len() - 2..]),
         _ => did.chars().take(24).collect(),

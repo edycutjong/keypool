@@ -9,6 +9,12 @@ pub const MAP_CONFIG: &str = "kp-config";
 pub const MAP_KEYS: &str = "kp-keys";
 pub const MAP_POOLS: &str = "kp-pools";
 pub const MAP_SEATS: &str = "kp-seats";
+pub const MAP_INVITES: &str = "kp-invites";
+pub const MAP_TICKETS: &str = "kp-tickets";
+pub const MAP_ENROLL: &str = "kp-enroll";
+/// `kp-index/pools`: every pool id, in creation order (the host KV has no scan, so `seat-export`
+/// walks this list).
+pub const MAP_INDEX: &str = "kp-index";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
@@ -66,6 +72,12 @@ pub struct Seat {
     pub pool: String,
     pub agent_did: String,
     pub member_did: String,
+    /// Masked email (`r***@gmail.com`) or a typed name; owner-only, never exported or logged.
+    #[serde(default)]
+    pub member_label: String,
+    /// The seat API key's 16-hex key id (T3 documents it as safe to log); never the key itself.
+    #[serde(default)]
+    pub key_id: String,
     pub idx: u32,
     pub status: SeatStatus,
     pub created_at: u64,
@@ -82,4 +94,55 @@ pub struct Seat {
     pub last_day: Option<u64>,
     pub replaces: Option<String>,
     pub replaced_by: Option<String>,
+}
+
+/// An invite link's record. Stored under `sha256(code)` so the KV never holds a usable code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invite {
+    pub pool: String,
+    pub exp: u64,
+    pub seats_left: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Role {
+    #[serde(rename = "owner")]
+    Owner,
+    #[serde(rename = "member")]
+    Member,
+}
+
+/// A one-time sign-in ticket: the DID is host-stamped by the call that wrote it, so the API learns
+/// who is signing in from the contract, never from a request body. Stored under `sha256(nonce)`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ticket {
+    pub did: String,
+    pub pool: Option<String>,
+    pub role: Role,
+    pub exp: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EnrollState {
+    #[serde(rename = "claimed")]
+    Claimed,
+    #[serde(rename = "minting")]
+    Minting,
+    #[serde(rename = "bound")]
+    Bound,
+    #[serde(rename = "revoked")]
+    Revoked,
+}
+
+/// One member's enrollment in one pool: `kp-enroll/<pool>:<member_did>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Enrollment {
+    pub state: EnrollState,
+    pub agent_did: Option<String>,
+    pub started_at: Option<u64>,
+    pub minted_at: Option<u64>,
+    pub delivered: bool,
+    pub remints: u32,
+    /// The revoked seat whose day/month counters the next seat inherits (re-issue, lost response).
+    pub replaces: Option<String>,
 }

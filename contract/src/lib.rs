@@ -11,6 +11,7 @@
 
 extern crate alloc;
 
+pub mod enroll;
 pub mod handlers;
 pub mod host;
 pub mod model;
@@ -90,6 +91,54 @@ mod wasm {
         }
         fn chat(req: GenericInput) -> Result<Vec<u8>, String> {
             run(req, crate::handlers::chat)
+        }
+        fn open_invite(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::open_invite)
+        }
+        fn claim_seat(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::claim_seat)
+        }
+        fn owner_ticket(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::owner_ticket)
+        }
+        fn member_ticket(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::member_ticket)
+        }
+        fn redeem_ticket(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::redeem_ticket)
+        }
+        fn begin_join(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::begin_join)
+        }
+        fn record_agent(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::record_agent)
+        }
+        fn bind_seat(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::bind_seat)
+        }
+        fn confirm_delivery(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::confirm_delivery)
+        }
+        fn revoke_seat(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::revoke_seat)
+        }
+        fn reissue_seat(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::reissue_seat)
+        }
+        fn kill_pool(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::kill_pool)
+        }
+        fn unkill_pool(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::unkill_pool)
+        }
+        fn set_caps(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::set_caps)
+        }
+        fn seat_status(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::seat_status)
+        }
+        fn seat_export(req: GenericInput) -> Result<Vec<u8>, String> {
+            run(req, crate::enroll::seat_export)
         }
     }
 

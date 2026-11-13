@@ -122,7 +122,8 @@ fn setup() -> (Fake, String) {
 
 fn add_seat(h: &mut Fake, pool: &str, agent: &str, idx: u32) {
     let seat = Seat {
-        pool: pool.into(), agent_did: agent.into(), member_did: MEMBER.into(), idx, status: SeatStatus::Active,
+        pool: pool.into(), agent_did: agent.into(), member_did: MEMBER.into(), member_label: String::new(),
+        key_id: String::new(), idx, status: SeatStatus::Active,
         created_at: NOW, day: 0, req_today: 0, tok_today: 0, month: String::new(), tok_month: 0, tok_total: 0,
         calls_ok: 0, days_active: 0, last_day: None, replaces: None, replaced_by: None,
     };
@@ -358,8 +359,299 @@ fn wit_exports_are_the_allowlist() {
         .lines()
         .filter_map(|l| l.trim().split_once(':').filter(|(_, r)| r.trim_start().starts_with("func(")).map(|(n, _)| n.trim()))
         .collect();
-    assert_eq!(exported, ["init", "create-pool", "seal-key", "pool-status", "chat"]);
+    assert_eq!(
+        exported,
+        [
+            "init", "create-pool", "seal-key", "pool-status", "chat", "open-invite", "claim-seat", "owner-ticket",
+            "member-ticket", "redeem-ticket", "begin-join", "record-agent", "bind-seat", "confirm-delivery",
+            "revoke-seat", "reissue-seat", "kill-pool", "unkill-pool", "set-caps", "seat-status", "seat-export",
+        ]
+    );
     for imp in ["signing", "user-profile", "outbox", "http-with-placeholders"] {
         assert!(!wit.contains(&alloc::format!("/{imp}@")), "unexpected import {imp}");
+    }
+}
+
+// ---- enrollment, tickets, join state machine, revoke / re-issue, owner controls ---------------
+
+use crate::enroll;
+use sha2::{Digest, Sha256};
+
+const MEMBER2: &str = "did:t3n:0000000000000000000000000000000000000003";
+const STRANGER: &str = "did:t3n:0000000000000000000000000000000000000009";
+const CODE: &str = "inviteCode_0123456789abcdef";
+
+fn nonce(n: u8) -> String {
+    alloc::format!("nonce-{:0>24}", n)
+}
+
+fn nh(n: u8) -> String {
+    hex::encode(Sha256::digest(nonce(n).as_bytes()))
+}
+
+/// init + sealed pool + an open invite (2 seats).
+fn invite_setup() -> (Fake, String) {
+    let mut h = Fake::new();
+    call(handlers::init, &mut h, json!({"org_did": ADMIN})).unwrap();
+    let id = call(handlers::create_pool, h.as_(OWNER), pool_input()).unwrap()["pool"].as_str().unwrap().to_string();
+    call(handlers::seal_key, h.as_(OWNER), json!({"pool": id, "key": KEY})).unwrap();
+    call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE, "seats": 2})).unwrap();
+    (h, id)
+}
+
+/// Full join for `member` → seat bound to `agent`.
+fn join(h: &mut Fake, id: &str, member: &str, agent: &str, n: u8) {
+    let r = call(enroll::claim_seat, h.as_(member), json!({"code": CODE, "nonce_hash": nh(n)})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    let r = call(enroll::redeem_ticket, h.as_(ADMIN), json!({"nonce": nonce(n)})).unwrap();
+    assert_eq!(r["did"], member);
+    mint(h, id, member, agent);
+}
+
+fn mint(h: &mut Fake, id: &str, member: &str, agent: &str) -> Value {
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": member})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": member, "agent_did": agent})).unwrap();
+    call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": member, "agent_did": agent,
+        "member_label": "r***@gmail.com", "key_id": "0123456789abcdef"})).unwrap();
+    r
+}
+
+#[test]
+fn invite_claim_ticket_redeem_once() {
+    let (mut h, id) = invite_setup();
+    let r = call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    assert_eq!(r["pool"], id.as_str());
+    // The code itself is never stored, only its hash.
+    assert!(h.kv.keys().all(|(_, k)| k != CODE.as_bytes()));
+    // A second claim by the same DID is refused; the ticket redeems once, by the admin only.
+    let again = call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(2)})).unwrap();
+    assert_eq!(again["code"], "keypool_already_enrolled");
+    assert!(call(enroll::redeem_ticket, h.as_(MEMBER), json!({"nonce": nonce(1)})).is_err());
+    let t = call(enroll::redeem_ticket, h.as_(ADMIN), json!({"nonce": nonce(1)})).unwrap();
+    assert_eq!((t["did"].as_str(), t["role"].as_str()), (Some(MEMBER), Some("member")));
+    let t2 = call(enroll::redeem_ticket, h.as_(ADMIN), json!({"nonce": nonce(1)})).unwrap();
+    assert_eq!(t2["code"], "keypool_ticket_unknown");
+}
+
+#[test]
+fn invite_seat_limit_expiry_and_bad_code() {
+    let (mut h, _id) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    call(enroll::claim_seat, h.as_(MEMBER2), json!({"code": CODE, "nonce_hash": nh(2)})).unwrap();
+    let full = call(enroll::claim_seat, h.as_(STRANGER), json!({"code": CODE, "nonce_hash": nh(3)})).unwrap();
+    assert_eq!(full["code"], "keypool_invite_full");
+    let bad = call(enroll::claim_seat, h.as_(STRANGER), json!({"code": "wrongCode_0123456789abcdef", "nonce_hash": nh(4)})).unwrap();
+    assert_eq!(bad["code"], "keypool_invite_unknown");
+    let (mut h, _) = invite_setup();
+    h.now += 72 * 3600;
+    let exp = call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    assert_eq!(exp["code"], "keypool_invite_expired");
+}
+
+#[test]
+fn ticket_expires_after_five_minutes() {
+    let (mut h, _) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    h.now += enroll::TICKET_TTL_SECS;
+    let t = call(enroll::redeem_ticket, h.as_(ADMIN), json!({"nonce": nonce(1)})).unwrap();
+    assert_eq!(t["code"], "keypool_ticket_expired");
+}
+
+#[test]
+fn owner_and_member_tickets_check_the_caller() {
+    let (mut h, id) = invite_setup();
+    assert!(call(enroll::owner_ticket, h.as_(STRANGER), json!({"pool": id, "nonce_hash": nh(1)})).is_err());
+    call(enroll::owner_ticket, h.as_(OWNER), json!({"pool": id, "nonce_hash": nh(1)})).unwrap();
+    let t = call(enroll::redeem_ticket, h.as_(ADMIN), json!({"nonce": nonce(1)})).unwrap();
+    assert_eq!((t["did"].as_str(), t["role"].as_str()), (Some(OWNER), Some("owner")));
+    // Returning member: only with an enrollment.
+    assert!(call(enroll::member_ticket, h.as_(MEMBER), json!({"pool": id, "nonce_hash": nh(2)})).is_err());
+    join(&mut h, &id, MEMBER, AGENT, 3);
+    call(enroll::member_ticket, h.as_(MEMBER), json!({"pool": id, "nonce_hash": nh(4)})).unwrap();
+    // A reused nonce hash cannot overwrite a live ticket.
+    assert!(call(enroll::member_ticket, h.as_(MEMBER), json!({"pool": id, "nonce_hash": nh(4)})).is_err());
+}
+
+#[test]
+fn open_invite_owner_only_and_bounded() {
+    let (mut h, id) = invite_setup();
+    assert!(call(enroll::open_invite, h.as_(STRANGER), json!({"pool": id, "code": "x".repeat(30)})).is_err());
+    assert!(call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": "short"})).is_err());
+    assert!(call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": "y".repeat(30), "seats": 51})).is_err());
+    assert!(call(enroll::open_invite, h.as_(OWNER), json!({"pool": id, "code": CODE})).is_err(), "reused code");
+    // Admin relaying for the owner (acting_did = owner) works; for anyone else it does not.
+    call(enroll::open_invite, h.as_(ADMIN), json!({"pool": id, "code": "z".repeat(30), "acting_did": OWNER})).unwrap();
+    assert!(call(enroll::open_invite, h.as_(ADMIN), json!({"pool": id, "code": "w".repeat(30), "acting_did": STRANGER})).is_err());
+}
+
+#[test]
+fn join_binds_a_seat_that_can_chat() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    let s = h.seat(AGENT);
+    assert_eq!((s.member_did.as_str(), s.status.clone(), s.idx), (MEMBER, SeatStatus::Active, 0));
+    assert_eq!(h.pool(&id).seats, vec![AGENT.to_string()]);
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    // The member DID (pii_did path) resolves to the same seat.
+    let r = call(handlers::chat, h.as_(MEMBER), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(h.seat(AGENT).req_today, 2);
+    // A stranger's DID resolves to nothing.
+    let r = call(handlers::chat, h.as_(STRANGER), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["code"], "keypool_no_seat");
+}
+
+#[test]
+fn join_replay_and_concurrency_refused() {
+    let (mut h, id) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    // Not enrolled → refused; admin only.
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": STRANGER})).unwrap();
+    assert_eq!(r["code"], "keypool_not_enrolled");
+    assert!(call(enroll::begin_join, h.as_(MEMBER), json!({"pool": id, "acting_did": MEMBER})).is_err());
+    call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    let busy = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(busy["code"], "keypool_join_in_progress");
+    // bind refuses an agent that was not recorded.
+    assert!(call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).is_err());
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    assert!(call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).is_err());
+    call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    call(enroll::confirm_delivery, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    // Delivered → a replay never mints a second seat.
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["code"], "keypool_already_joined");
+}
+
+#[test]
+fn crashed_join_restarts_after_two_minutes_and_deletes_the_stray_agent() {
+    let (mut h, id) = invite_setup();
+    call(enroll::claim_seat, h.as_(MEMBER), json!({"code": CODE, "nonce_hash": nh(1)})).unwrap();
+    call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT})).unwrap();
+    h.now += enroll::MINT_STALE_SECS;
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["delete_agents"], json!([AGENT]));
+    call(enroll::record_agent, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).unwrap();
+    call(enroll::bind_seat, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER, "agent_did": AGENT2})).unwrap();
+    assert_eq!(h.pool(&id).seats, vec![AGENT2.to_string()]);
+}
+
+#[test]
+fn lost_response_remints_once_and_moves_counters() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    let before = h.seat(AGENT);
+    // Undelivered → one re-mint: old seat revoked, its counters move, the API deletes the old agent.
+    let r = mint(&mut h, &id, MEMBER, AGENT2);
+    assert_eq!(r["delete_agents"], json!([AGENT]));
+    let (old, new) = (h.seat(AGENT), h.seat(AGENT2));
+    assert_eq!(old.status, SeatStatus::Revoked);
+    assert_eq!(old.replaced_by.as_deref(), Some(AGENT2));
+    assert_eq!((new.req_today, new.tok_month, new.replaces.as_deref()), (before.req_today, before.tok_month, Some(AGENT)));
+    // Old key refused, new key works; a second lost response is not re-minted.
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["code"], "keypool_seat_revoked");
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["code"], "keypool_already_joined");
+}
+
+#[test]
+fn revoke_stops_only_that_seat_and_keeps_the_fingerprint() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    join(&mut h, &id, MEMBER2, AGENT2, 2);
+    let fp = h.pool(&id).fp.clone();
+    assert!(call(enroll::revoke_seat, h.as_(STRANGER), json!({"pool": id, "agent_did": AGENT})).is_err());
+    call(enroll::revoke_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    call(enroll::revoke_seat, h.as_(ADMIN), json!({"pool": id, "agent_did": AGENT, "acting_did": OWNER})).unwrap(); // idempotent
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["code"], "keypool_seat_revoked");
+    let r = call(handlers::chat, h.as_(AGENT2), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["ok"], true);
+    assert_eq!(h.pool(&id).fp, fp);
+    // A revoked member cannot rejoin by themselves.
+    let r = call(enroll::begin_join, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["code"], "keypool_seat_revoked");
+}
+
+#[test]
+fn reissue_reopens_the_member_with_counters_carried() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(enroll::confirm_delivery, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap();
+    call(enroll::reissue_seat, h.as_(OWNER), json!({"pool": id, "agent_did": AGENT})).unwrap(); // idempotent
+    let r = mint(&mut h, &id, MEMBER, AGENT2);
+    assert_eq!(r["replaces"], AGENT);
+    assert_eq!(h.seat(AGENT2).req_today, 1);
+    // The pool's month total counts the tokens once, not twice.
+    let st = call(handlers::pool_status, h.as_(OWNER), json!({"pool": id})).unwrap();
+    assert_eq!(st["pool"]["tok_month_total"], h.seat(AGENT2).tok_month);
+}
+
+#[test]
+fn kill_switch_and_set_caps() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    assert!(call(enroll::kill_pool, h.as_(MEMBER), json!({"pool": id})).is_err());
+    call(enroll::kill_pool, h.as_(OWNER), json!({"pool": id})).unwrap();
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["code"], "keypool_pool_paused");
+    call(enroll::unkill_pool, h.as_(OWNER), json!({"pool": id})).unwrap();
+    // Cap raise (the top-up path) lets an exhausted seat continue.
+    for _ in 0..3 {
+        call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    }
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["status"], 429);
+    assert!(call(enroll::set_caps, h.as_(OWNER), json!({"pool": id, "cap_req_day": 0})).is_err());
+    call(enroll::set_caps, h.as_(OWNER), json!({"pool": id, "cap_req_day": 5})).unwrap();
+    let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+}
+
+#[test]
+fn seat_status_for_agent_member_and_admin_only() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    for who in [AGENT, MEMBER] {
+        let r = call(enroll::seat_status, h.as_(who), json!({"pool": id})).unwrap();
+        assert_eq!(r["seat"]["agent_did"], AGENT);
+        assert_eq!(r["pool"]["models"], json!(["qwen3.8-flash"]));
+    }
+    let r = call(enroll::seat_status, h.as_(ADMIN), json!({"pool": id, "acting_did": MEMBER})).unwrap();
+    assert_eq!(r["enrollment"]["state"], "bound");
+    assert!(call(enroll::seat_status, h.as_(STRANGER), json!({"pool": id})).is_err());
+    let text = serde_json::to_string(&r).unwrap();
+    assert!(!text.contains(KEY) && !text.contains("r***@"));
+}
+
+#[test]
+fn seat_export_admin_only_no_labels() {
+    let (mut h, id) = invite_setup();
+    join(&mut h, &id, MEMBER, AGENT, 1);
+    call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
+    assert!(call(enroll::seat_export, h.as_(OWNER), json!({})).is_err());
+    let r = call(enroll::seat_export, h.as_(ADMIN), json!({})).unwrap();
+    let rows = r["seats"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0]["member_did"].as_str(), rows[0]["calls_ok"].as_u64()), (Some(MEMBER), Some(1)));
+    let text = serde_json::to_string(&r).unwrap();
+    assert!(!text.contains("r***@") && !text.contains(KEY) && !text.contains("0123456789abcdef\""));
+}
+
+#[test]
+fn two_owners_cannot_act_on_each_others_pools() {
+    let (mut h, id) = invite_setup();
+    let other = call(handlers::create_pool, h.as_(MEMBER2), pool_input()).unwrap()["pool"].as_str().unwrap().to_string();
+    for (pool, who) in [(&id, MEMBER2), (&other, OWNER)] {
+        assert!(call(enroll::kill_pool, h.as_(ADMIN), json!({"pool": pool, "acting_did": who})).is_err());
+        assert!(call(handlers::pool_status, h.as_(ADMIN), json!({"pool": pool, "acting_did": who})).is_err());
+        assert!(call(enroll::set_caps, h.as_(who), json!({"pool": pool, "cap_req_day": 9})).is_err());
     }
 }
