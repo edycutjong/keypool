@@ -8,7 +8,7 @@ export const OTHER_POOL = "fedcba9876543210";
 export const OWNER = "did:t3n:" + "01".repeat(20);
 export const MEMBER = "did:t3n:" + "02".repeat(20);
 export const AGENT = "did:t3n:" + "a1".repeat(20);
-export const SEAT_KEY = "t3n_key_0123456789abcdef.s3cretS3cretS3cret";
+export const SEAT_KEY = "t3n_key_0123456789abcdef.s3cretS3cretS3cret"; // synthetic test fixture, not a key. gitleaks:allow
 
 export const cfg: ServerConfig = {
   publicUrl: "https://keypool.example",

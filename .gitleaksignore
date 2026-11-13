@@ -1,0 +1,2 @@
+# Synthetic seat-key fixture in the server tests (not a credential).
+5fbaf6cd7af032497998eac10aa58093cb497817:server/src/fakes.test-util.ts:generic-api-key:11
