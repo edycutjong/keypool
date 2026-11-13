@@ -10,7 +10,7 @@
 
 </div>
 
-> **Status: early build on T3 Network testnet. Not production.** The key is sealed in a T3 contract that has no function returning it (an export-list test pins the exported functions; separate tests cover scrubbing). The contract is not registered on testnet yet, the app at keypool.vercel.app is switched off for sign-in until a Terminal 3 developer key is configured, and the member flow has not run on testnet yet. The only live evidence so far is one testnet handshake ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)). The traction dashboard is empty until real members join; nothing on it is simulated.
+> **Status: early build on T3 Network testnet. Not production.** The key is sealed in a T3 contract that has no function returning it (an export-list test pins the exported functions; separate tests cover scrubbing). The contract is not registered on testnet yet, the app at keypool.vercel.app is switched off for sign-in until a Terminal 3 developer key is configured, and the member flow has not run on testnet yet. The only live evidence so far is two testnet handshakes: one direct ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)) and one through the deployed same-origin relay, 3045 ms from Node ([`evidence/relay-handshake.json`](evidence/relay-handshake.json)). The traction dashboard is empty until real members join; nothing on it is simulated.
 
 ## 🧭 How it works
 
