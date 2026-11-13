@@ -6,11 +6,14 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
   `tenant-http` world. The `wasm32-wasip2` build also pulls in the standard WASI imports
   (`wasi:cli/*`, `wasi:io/*`, `wasi:clocks/monotonic-clock`; see `docs/DX-REPORT.md`). No `clock` host
   import: day/month buckets come from `tenant-context.cluster-timestamp-secs`. Not yet registered on testnet.
-- **Exports**: `init`, `create-pool`, `seal-key`, `pool-status`, `chat`. No function returns the
-  sealed key; `src/tests.rs` fails if the export list changes.
+- **Exports**: `init`, `create-pool`, `seal-key`, `pool-status`, `chat`, `open-invite`, `claim-seat`,
+  `owner-ticket`, `member-ticket`, `redeem-ticket`, `begin-join`, `record-agent`, `bind-seat`,
+  `confirm-delivery`, `revoke-seat`, `reissue-seat`, `kill-pool`, `unkill-pool`, `set-caps`, `seat-status`,
+  `seat-export`. No function returns the sealed key; `src/tests.rs` fails if the export list changes.
 - **Maps** (`private`, readers = writers = this contract, created by `scripts/spike.ts deploy`, not yet
-  run): `kp-config`, `kp-keys`, `kp-pools`, `kp-seats` are used now; `kp-invites`, `kp-tickets`,
-  `kp-enroll` are created for seat enrollment, which is not implemented yet (seats exist only in tests).
+  run): `kp-config`, `kp-keys`, `kp-pools`, `kp-seats`, `kp-invites` (keyed by sha256 of the invite code),
+  `kp-tickets` (sha256 of the browser's nonce → host-stamped DID, 5 min), `kp-enroll`, `kp-index` (pool ids;
+  the host KV has no scan).
 - **Request policy**: only text chat-completions; forwarded fields are an allowlist (`model`, `messages`,
   `temperature`, `top_p`, `stop`, `max_tokens`, `stream`, `presence_penalty`, `frequency_penalty`,
   `seed`); `tools`, `tool_choice`, `functions`, `function_call` and `response_format` are refused with a
@@ -21,7 +24,10 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
 - **Allowances**: a call charges one request and its full reserve (body bytes + clamped `max_tokens`)
   before egress, then trues up to the provider's `usage.total_tokens`. Caps are soft under concurrency.
 - **Caller checks**: `init` only by the tenant; `seal-key` only when the caller DID is the pool owner (the admin is refused);
-  `pool-status` by the owner, or by the admin acting for the owner.
+  `pool-status` and every owner action by the owner, or by the admin acting for the owner (`acting_did`);
+  the join functions and `redeem-ticket` / `seat-export` by the admin only; `claim-seat` / `owner-ticket` /
+  `member-ticket` record the host-stamped caller, never a DID from the input. `chat` accepts either the seat
+  agent or its member as the caller (which one the host stamps on a delegated `invoke` is still open).
 
 Every function is written against the `Host` trait (`src/host.rs`), so the whole state machine runs in
 native tests against an in-memory host:
