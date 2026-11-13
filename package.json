@@ -5,15 +5,21 @@
   "description": "Share one LLM API key with your team or class: each member signs in by email and gets their own T3 agent and a capped allowance (T3 testnet).",
   "license": "MIT",
   "type": "module",
-  "workspaces": ["t3"],
+  "workspaces": [
+    "t3",
+    "server"
+  ],
   "scripts": {
-    "test": "npm test -w t3 && cargo test --manifest-path contract/Cargo.toml",
-    "typecheck": "npm run typecheck -w t3 && tsc -p tsconfig.json",
+    "test": "npm test -w t3 && npm test -w server && cargo test --manifest-path contract/Cargo.toml",
+    "typecheck": "npm run typecheck -w t3 && npm run typecheck -w server && tsc -p tsconfig.json",
     "contract:build": "cargo build --manifest-path contract/Cargo.toml --release --target wasm32-wasip2",
     "spike": "tsx scripts/spike.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.0"
   },
-  "repository": { "type": "git", "url": "git+https://github.com/edycutjong/keypool.git" }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/edycutjong/keypool.git"
+  }
 }

@@ -242,7 +242,7 @@ fn pool_status_access_and_fp_mismatch() {
     assert_eq!(s["pool"]["fp_ok"], false);
     assert_eq!(s["pool"]["upstream_state"], "fp_mismatch");
     let r = call(handlers::chat, h.as_(AGENT), json!({"pool": id, "body": chat_body()})).unwrap();
-    assert_eq!(r["code"], "keypool_key_mismatch");
+    assert_eq!(r["code"], "keypool_key_changed");
     assert!(h.sent.is_empty());
 }
 

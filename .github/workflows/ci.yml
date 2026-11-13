@@ -20,6 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test -w t3
+      - run: npm test -w server
 
   contract:
     runs-on: ubuntu-latest

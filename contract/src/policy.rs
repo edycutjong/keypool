@@ -53,7 +53,7 @@ pub struct Normalised {
 /// Validate and normalise an OpenAI chat-completions body against the pool's policy.
 pub fn normalise(raw: &[u8], pool: &Pool) -> Result<Normalised, Deny> {
     if raw.len() > MAX_BODY_BYTES {
-        return Err(Deny::new(413, "keypool_body_too_large", "body", "request body exceeds 256 KiB"));
+        return Err(Deny::new(413, "keypool_request_too_large", "body", "request body exceeds 256 KiB"));
     }
     let mut v: Value = serde_json::from_slice(raw)
         .map_err(|_| Deny::new(400, "keypool_bad_json", "body", "request body is not valid JSON"))?;
@@ -207,7 +207,7 @@ pub fn check_state(pool: &Pool, seat: &Seat, fp_ok: bool) -> Result<(), Deny> {
         return Err(Deny::new(403, "keypool_pool_paused", "killed", "the pool owner has paused this pool"));
     }
     if !fp_ok || pool.upstream_state == UpstreamState::FpMismatch {
-        return Err(Deny::new(503, "keypool_key_mismatch", "fp", "the sealed key failed its integrity check; the owner must re-seal it"));
+        return Err(Deny::new(503, "keypool_key_changed", "fp", "the sealed key failed its integrity check; the owner must re-seal it"));
     }
     match pool.upstream_state {
         UpstreamState::Unsealed => Err(Deny::new(503, "keypool_no_key", "nokey", "the pool owner has not sealed a key yet")),
