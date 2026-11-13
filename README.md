@@ -1,13 +1,44 @@
-# Keypool
+<div align="center">
 
-Share one LLM API key with your team or class. Keypool is designed so each person signs in with their email
-and gets their own T3 agent and a capped allowance. Members never see the key: it is sealed inside a T3
-contract that has no function returning it (an export-list test enforces that; the contract is not on
-testnet yet).
+# 🔑 Keypool
 
-**Status: early build on T3 Network testnet. Not production.** What exists today is listed below. The live
-evidence so far is one testnet handshake ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)).
-The member flow is written and tested offline; it has not run on testnet yet. A Next.js app (`web/`) is deployed at https://keypool.vercel.app but switched off for sign-in until a Terminal 3 developer key is configured.
+**Share one LLM API key with your team or class. Each person signs in with their email, gets their own T3 agent and a capped allowance. Members never see the key; it never reaches our web server.**
+
+[Live app (T3 testnet)](https://keypool.vercel.app) · [Traction dashboard](https://keypool.vercel.app/traction) · [Judge page](https://keypool.vercel.app/judge) · [DEMO.md](DEMO.md) · [Friction log](docs/DX-REPORT.md)
+
+![T3 testnet](https://img.shields.io/badge/Terminal%203-testnet-blue) ![Rust WASM contract](https://img.shields.io/badge/contract-Rust%20%E2%86%92%20WASM-orange) ![Next.js](https://img.shields.io/badge/web-Next.js-black) ![License MIT](https://img.shields.io/badge/license-MIT-green) ![tests 134](https://img.shields.io/badge/tests-134%20passing-brightgreen)
+
+</div>
+
+> **Status: early build on T3 Network testnet. Not production.** The key is sealed in a T3 contract that has no function returning it (an export-list test enforces that). The contract is not registered on testnet yet, the app at keypool.vercel.app is switched off for sign-in until a Terminal 3 developer key is configured, and the member flow has not run on testnet yet. The only live evidence so far is one testnet handshake ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)). The traction dashboard is empty until real members join; nothing on it is simulated.
+
+## 🧭 How it works
+
+1. The owner signs in by email code (no wallet) and pastes the upstream key once, in their own encrypted T3 session, straight into the contract.
+2. The owner shares an invite link. Each member signs in by email code and gets their own T3 agent with a capped allowance.
+3. Members point any OpenAI-compatible client at `<app>/p/<pool>/v1` with their seat key as the Bearer. The contract checks the caps, calls the upstream from inside T3 and returns the reply.
+4. The owner sees per-seat usage beside T3's signed usage report, and can revoke a member (`deleteAgent`) without changing the key.
+
+Architecture diagram and reproduce steps: [DEMO.md](DEMO.md).
+
+## 🧩 T3 methods used
+
+| T3 capability | Where it is used |
+|---|---|
+| `resolveTrustAnchor`, `handshake`, `authenticate` (email OTP) | sessions for owners and members (`t3/`, `web/`); the handshake ran on testnet |
+| `createAgent`, `updateAgent` (owner DID) | one T3 agent per member at join |
+| `updateMemberDelegation`, `addDelegationGrants` | per-seat grants for `chat` and `seat-status`, with `allowed_hosts` limited to the one upstream host |
+| `tenant.maps.create`, `tenant.contracts.register` | contract-only map for the sealed key, contract deploy |
+| `invoke` | every proxied call and every lifecycle action |
+| WIT `http`, `kv-store`, `tenant-context` (inside the contract) | upstream egress, caps and counters, caller identity and time |
+| `fundAgent` | seat credits at join, owner top-ups |
+| `deleteAgent` | revoke and re-issue |
+| `getActivityLog` | per-seat usage |
+| `getOrgUsageReport`, `getOrgActivityCountForWindow` | signed usage report behind `/traction` |
+
+These are call sites in the code. Apart from the handshake, none has run on testnet yet.
+
+## 🧱 What exists today
 
 | Part | Where | State today |
 |---|---|---|
@@ -16,6 +47,7 @@ The member flow is written and tested offline; it has not run on testnet yet. A 
 | API (framework-free, Web `Request`/`Response`) | [`server/`](server/) | OpenAI-compatible proxy (`<app>/p/<pool>/v1`, seat key as the Bearer), ticket sign-in sessions, `/api/join`, owner actions (invite, revoke, re-issue, kill, caps, top-up), `/api/report` (cached, concurrent misses shared, at most 6 uncached T3 report fetches a minute per instance). 49 unit tests against fakes of the two T3 ports. `server/src/t3ports.ts` wires the real SDK; no test touches it and it has not run on testnet yet (its first run will be the spike's `flow` stage; `usage-snapshot.ts` and `refill.ts` also use it). |
 | Testnet spike + ops scripts | [`scripts/`](scripts/) | `spike.ts`: `handshake` run on testnet; `admin`, `deploy`, `seat`, `pool`, `latency`, `usage` and `flow` (the whole core flow through the real API router) need the T3 developer key (`seat`, `pool` and `flow` also need team email inboxes for the one-time codes). `usage-snapshot.ts` (daily signed evidence) and `refill.ts` are not run yet. |
 | Friction log for the T3 team | [`docs/DX-REPORT.md`](docs/DX-REPORT.md) | |
+
 
 How the key is meant to travel: the pool owner pastes it in their own encrypted T3 session, straight
 into the contract; Keypool's API never receives it (no API route accepts it). Members' seat keys are minted
@@ -26,9 +58,25 @@ Chat completions are non-streaming: a `stream: true` request gets the finished r
 flagged `x-keypool-streaming: emulated`. The tenant account that registers the contract is
 trusted; reads of the contract's maps from outside the contract have not been tested yet.
 
+## ⚠️ Honest limits
+
+- **Testnet, test credits.** Every page says "testnet".
+- **Verified email, not unique human.** An email code proves control of an inbox only.
+- **Non-streaming.** A reply is returned whole, within T3's 30 s / 10 MiB egress bound; `stream: true` gets the finished reply as one SSE chunk, flagged `x-keypool-streaming: emulated`.
+- **Caps are soft under parallel calls.** Counters settle after the reply. T3 quotas do not cap upstream spend, and the per-agent quota API in SDK 5.32.0 is operator-only (see [DX-REPORT](docs/DX-REPORT.md)), so the contract's KV counters are the only caps. Owners should also set a spend limit at their provider.
+- **Who can read the key.** Members never see it, and Keypool's web server never receives it. Keypool's own T3 tenant account administers the contract-only map, so it could read or replace the entry; owners trust Keypool's published contract, its tenant account and T3's enclave. Reads of the map from outside the contract have not been tested yet.
+- **Seat keys pass through our proxy** as the Bearer of each call. They never include the upstream key; a leaked seat key reaches only that member's capped, revocable seat.
+- **Upstream terms.** Sharing a key may break a provider's terms. The owner is responsible and must tick a checkbox saying so at pool creation.
+
+## 🧪 Tests and CI
+
+134 tests: contract 66 (native, in-memory host), T3 layer 12, server 49, web 7. CI (`.github/workflows/ci.yml`) runs typecheck and all four suites, builds the WASM component, and runs gitleaks on every push; Dependabot watches npm, cargo and Actions. Key-handling policy: [SECURITY.md](SECURITY.md).
+
+## 🚀 Run it
+
 ```bash
 npm install
-npm test                 # vitest (t3/, server/) + cargo test (contract/)
+npm test                 # vitest (t3/, server/, web/) + cargo test (contract/)
 npm run contract:build   # WASM component
 npm run spike -- handshake
 ```

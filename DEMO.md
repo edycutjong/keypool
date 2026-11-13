@@ -1,0 +1,42 @@
+# Keypool demo and reproduce steps
+
+Everything here runs on T3 **testnet** with test credits. Status today: the app is deployed but sign-in is off until a Terminal 3 developer key exists, so stages marked *needs key* have not run. No numbers are published here because none have been measured yet (latency and usage evidence land in `evidence/` when the live stages run).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  O[Owner browser<br/>email OTP session] -->|key pasted in encrypted T3 session| C
+  M[Member client<br/>OpenAI-compatible, seat key as Bearer] -->|POST /p/pool/v1/chat/completions| P[Keypool API on Vercel<br/>server/ + web/]
+  P -->|invoke chat, seat key| C[(Keypool contract in T3 TEE<br/>Rust to WASM)]
+  C -->|KV: caps, counters, kp-revoked| C
+  C -->|WIT http, non-streaming, one allowed host| U[Upstream LLM provider]
+  P -->|createAgent, fundAgent, deleteAgent,<br/>grants, activity log| T[T3 tenant APIs]
+  T -->|signed getOrgUsageReport| D[/traction dashboard/]
+```
+
+The upstream key exists only inside the contract-only map. The API never receives it; it sees each seat key and forwards it to T3.
+
+## Reproduce
+
+| Step | Command | Needs key |
+|---|---|---|
+| Install and unit tests (134) | `npm install && npm test` | no |
+| Build the WASM contract | `npm run contract:build` | no |
+| Testnet handshake (evidence: `evidence/spike-handshake.json`) | `npm run spike -- handshake` | no |
+| Admin check, deploy contract and maps | `npm run spike -- admin` then `npm run spike -- deploy` | yes (`~/.config/t3/keypool.env`) |
+| Create a pool | `npm run spike -- pool <owner inbox>` | yes + inbox |
+| Whole core flow: seal, invite, member call, revoke | `npm run spike -- flow <owner inbox> <member inbox> --keep` | yes + 2 inboxes |
+| Proxy latency | `npm run spike -- latency 20` | yes |
+| Signed usage report | `npm run spike -- usage` | yes |
+| Daily signed evidence snapshot | `npm run usage-snapshot` | yes |
+
+Credentials stay in `~/.config/`, never in the tree. Then set the Vercel env vars and check `https://keypool.vercel.app/api/config` returns `configured:true`.
+
+## Demo path (≈3 min once live)
+
+1. Owner signs in with an email code and creates a pool; pastes the key once.
+2. Owner copies the invite link; a member signs in by email code in a second window and receives a seat key.
+3. Member runs `curl <app>/p/<pool>/v1/chat/completions` and gets a reply.
+4. Owner opens the dashboard: per-seat usage beside T3's signed report.
+5. Owner revokes the member; the same curl now fails, and the key is unchanged.

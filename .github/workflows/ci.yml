@@ -21,6 +21,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test -w t3
       - run: npm test -w server
+      - run: npm test -w web
 
   contract:
     runs-on: ubuntu-latest
@@ -36,3 +37,13 @@ jobs:
       - run: cargo build --manifest-path contract/Cargo.toml --release --target wasm32-wasip2
       - name: wasm sha256
         run: sha256sum contract/target/wasm32-wasip2/release/keypool_contract.wasm
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
