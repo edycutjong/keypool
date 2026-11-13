@@ -166,6 +166,14 @@ describe("owner actions", () => {
       org.revokeError = new Error(msg);
       expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()))).status, msg).toBe(200);
     }
+    // A 404 status: a bare "Not Found" is the gone agent; a contract or route 404 is a fault.
+    const with404 = (m: string) => Object.assign(new Error(m), { status: 404 });
+    org.revokeError = with404("Not Found");
+    expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()))).status).toBe(200);
+    for (const m of ["contract not found", "route not found"]) {
+      org.revokeError = with404(m);
+      expect((await route(post(`/api/pools/${POOL}/revoke`, { agent_did: AGENT }, owner()))).status, m).toBe(502);
+    }
   });
 
   it("revoke is retry-safe when the agent is already deleted, and refuses a seat outside the pool", async () => {
