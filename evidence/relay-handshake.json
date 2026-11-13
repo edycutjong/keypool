@@ -1,0 +1,12 @@
+{
+  "stage": "relay-handshake",
+  "command": "npx tsx scripts/relay-handshake.ts https://keypool.vercel.app/t3",
+  "relay": "https://keypool.vercel.app/t3",
+  "env": "testnet",
+  "client": "Node (t3n-sdk 5.32.0), not a browser",
+  "result": "ok",
+  "ms": 3045,
+  "output": "handshake through https://keypool.vercel.app/t3 ok in 3045 ms (from Node; the SDK resolved a trust anchor and completed the handshake, which this script does not independently check)",
+  "recorded_at": "2026-11-13T22:38Z",
+  "note": "One run from the developer's machine against the live Vercel deployment's same-origin relay to T3 testnet. Not a sign-in: the deployment has no T3 developer key yet."
+}
