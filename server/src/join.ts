@@ -1,6 +1,6 @@
 // POST /api/join: a signed-in member with an enrollment gets their seat.
 //   begin-join (refuses replays; names agents to clean up) → deleteAgent(stale) → createAgent with
-//   one day of credits → record-agent → fundAgent (rest of the horizon) → updateAgent ownerDid →
+//   one day of credits → record-agent → fundAgent (only if follow-up credits > 0; off by default) → updateAgent ownerDid →
 //   org edge (addDelegationGrants) → bind-seat → { agentDid, apiKey (once), keyId, … }.
 // The org edge goes BEFORE bind-seat: a failure there leaves the enrollment `minting` (restartable
 // after 2 min, the agent listed for deletion) instead of `bound` and undelivered, which would spend

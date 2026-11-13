@@ -12,14 +12,14 @@
 <meta property="og:title" content="Your team's API key finally leaves the group chat.">
 <meta property="og:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
 <meta property="og:url" content="https://keypool.vercel.app/">
-<meta property="og:image" content="https://keypool.vercel.app/landing/og.png?v=2">
+<meta property="og:image" content="https://keypool.vercel.app/landing/og.png?v=3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Your team's API key finally leaves the group chat.">
 <meta name="twitter:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
-<meta name="twitter:image" content="https://keypool.vercel.app/landing/og.png?v=2">
+<meta name="twitter:image" content="https://keypool.vercel.app/landing/og.png?v=3">
 <meta name="theme-color" content="#F4EFE4">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/landing/fonts/bodoni-moda-normal-400-800.woff2" as="font" type="font/woff2" crossorigin>
@@ -75,7 +75,8 @@ header.top nav a.pill:hover{background:var(--ink-2)}
   background:radial-gradient(ellipse 50% 70% at 78% 45%,rgba(167,123,44,.16),transparent 70%),
              repeating-linear-gradient(0deg,transparent 0 35px,rgba(167,123,44,.11) 35px 36px),var(--bg)}
 .hero::before{content:"";position:absolute;top:0;bottom:0;left:max(20px,calc(50% - 600px));border-left:2px solid rgba(167,123,44,.30);pointer-events:none}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:56px;align-items:center;padding-top:48px;padding-bottom:64px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:56px;align-items:start;padding-top:52px;padding-bottom:64px}
+.hero-copy{padding-top:34px}
 .eyebrow{font:600 12px/1.2 var(--font-body);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
 .eyebrow b{color:var(--ink);font-weight:700}
 h1{font:500 clamp(40px,5vw,72px)/1.03 var(--font-display);letter-spacing:-.012em;margin:0 0 24px;text-wrap:balance}
@@ -89,6 +90,10 @@ h1 em{font-style:italic;font-weight:600;background:linear-gradient(transparent 6
 .btn.alt{background:transparent;color:var(--ink)}
 .btn.alt:hover{background:var(--desk);color:var(--ink);border-color:var(--ink);box-shadow:none}
 .cta .note{font-size:14px;color:var(--muted);flex-basis:100%;margin-top:4px}
+.proof{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:22px;padding:10px 14px;background:var(--paper-dark);color:#EDE5D4;border-radius:var(--radius);font-size:13.5px;text-decoration:none;min-height:44px;transition:transform .16s ease,box-shadow .16s ease}
+.proof:hover{transform:translateY(-1px);box-shadow:0 8px 16px -10px rgba(31,27,22,.8),inset 0 -2px 0 var(--brass)}
+.proof .mono{color:#E2C27E;font-size:12.5px}.proof b{color:#FBF8F1;font-weight:700}
+.proof .pd{width:8px;height:8px;border-radius:50%;background:#E2C27E}
 
 /* the key rack (signature) */
 .desk{position:relative;background:linear-gradient(170deg,#EFE6D3,var(--desk));border:1px solid var(--rule);border-radius:12px;padding:26px 26px 20px;
@@ -185,7 +190,7 @@ h2 em{font-style:italic;font-weight:600}
 .term{background:var(--paper-dark);color:#EDE5D4;border-radius:12px;overflow:hidden;box-shadow:0 30px 60px -36px rgba(31,27,22,.8)}
 .term-bar{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid #3A332A;font:12px var(--font-data);color:#B8AD98}
 .term pre{margin:0;padding:18px 18px 8px;font:13.5px/1.75 var(--font-data);white-space:pre;overflow-x:auto}
-.term .c{color:#E2C27E}.term .k{color:#B8AD98}.term .ok{color:#7FC5A7}
+.term .c{color:#E2C27E}.term .k{color:#B8AD98}.term .ok{color:#FBF8F1;font-weight:600}
 .term .line{display:block}
 .js .term.armed .line{opacity:0}
 .js .term.armed .line.on{opacity:1;transition:opacity .25s ease}
@@ -205,7 +210,7 @@ h2 em{font-style:italic;font-weight:600}
 .limits p{margin:0;color:#E6DDCB;max-width:44em}
 
 /* register (traction) */
-.ledger-card{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:40px;align-items:center}
+.ledger-card{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);gap:40px;align-items:center}
 .cols{border:1px solid var(--rule);border-radius:10px;background:var(--card);overflow:hidden}
 .cols .hd,.cols .em{display:grid;grid-template-columns:.6fr 1.3fr 1fr 1fr;gap:10px;padding:12px 16px;font-size:13px}
 .cols .hd{font:600 11.5px/1.3 var(--font-body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);border-bottom:2px solid var(--ink)}
@@ -249,7 +254,7 @@ footer.foot a:hover{color:var(--ink)}
 @media (max-width:1080px){
   .hero .wrap{grid-template-columns:minmax(0,1fr);gap:28px;padding-top:36px;padding-bottom:44px}
   .hero-copy{display:contents}
-  .hero .eyebrow{order:1;margin:0}.hero h1{order:2;margin:0}.hero .sub{order:3;margin:0}.hero .cta{order:4}.desk{order:5}
+  .hero .eyebrow{order:1;margin:0}.hero h1{order:2;margin:0}.hero .sub{order:3;margin:0}.hero .cta{order:4}.hero .proof{order:5;margin-top:0;justify-self:start}.desk{order:6}
   .receipts .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rc:nth-child(3){border-left:0;padding-left:0}
   .rc:nth-child(n+3){border-top:1px solid var(--rule)}
@@ -264,7 +269,6 @@ footer.foot a:hover{color:var(--ink)}
   .keybox .stamp{font-size:10.5px;padding:5px 7px 4px;letter-spacing:.12em}
   .rack{gap:8px}.hole{aspect-ratio:1/0.82}
   .hole .stamp{font-size:9.5px;letter-spacing:.06em;padding:4px 5px 3px}.hole.out .no{display:none}
-  .eyebrow .who{display:none}
   .slip{font-size:13px}
   .hole:nth-child(n+7){display:none}
   .entry{grid-template-columns:48px minmax(0,1fr);gap:8px 14px;padding:20px 0}
@@ -317,11 +321,12 @@ footer.foot a:hover{color:var(--ink)}
         <a class="btn alt" href="#invite">I have an invite</a>
         <span class="note">No wallet. Members sign in with an email code.</span>
       </div>
+      <a class="proof" href="#members"><span class="pd" aria-hidden="true"></span><span class="mono">npm run spike -- handshake</span><span>testnet handshake <b>ok</b> · 268 ms · 2026-11-13 16:55 UTC</span></a>
     </div>
     <figure class="desk" aria-labelledby="rack-cap" style="margin:0">
       <div class="keybox">
         <span class="lbl">The key<small>one upstream key, in a contract-only map</small></span>
-        <span class="stamp sealed">Sealed · T3 testnet</span>
+        <span class="stamp sealed">Sealed</span>
       </div>
       <div class="rack" id="rack">
         <div class="hole"><i class="hook"></i><div class="fob"><span>01</span></div><span class="no">SEAT</span></div>
@@ -352,7 +357,7 @@ footer.foot a:hover{color:var(--ink)}
     <div class="rc"><div class="n"><span class="count" data-to="134">134</span></div><p class="l">tests passing: contract 66, T3 layer 12, server 49, web 7</p><p class="p">README.md · last green CI run: 66 · 12 · 49 · 7</p></div>
     <div class="rc"><div class="n"><span class="count" data-to="268">268</span><small>ms</small></div><p class="l">Terminal 3 testnet handshake, trust anchor checked</p><p class="p">evidence/spike-handshake.json</p></div>
     <div class="rc"><div class="n"><span class="count" data-to="60">60</span></div><p class="l">seats per pool, at most</p><p class="p">contract/src/enroll.rs · MAX_POOL_SEATS</p></div>
-    <div class="rc"><div class="n"><span>0</span></div><p class="l">contract functions that return the key</p><p class="p">contract/src/tests.rs · export-list test</p></div>
+    <div class="rc"><div class="n"><span>0</span></div><p class="l">contract functions that return the key</p><p class="p">contract/src/tests.rs · exports pinned; reply scrubbing tested</p></div>
   </div>
 </section>
 
@@ -382,7 +387,7 @@ footer.foot a:hover{color:var(--ink)}
       <div class="entry"><span class="num">03</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><path d="M6 32h22" stroke="#1F1B16" stroke-width="2"/><path d="M24 27l5 5-5 5" fill="none" stroke="#1F1B16" stroke-width="2"/><path d="M34 46a14 14 0 0 1 28 0" fill="none" stroke="#6B6355" stroke-width="2"/><path d="M48 46l7-9" stroke="#A77B2C" stroke-width="2.4" stroke-linecap="round"/><circle cx="48" cy="46" r="2.6" fill="#1F1B16"/><path d="M66 32h22" stroke="#1F1B16" stroke-width="2"/><path d="M84 27l5 5-5 5" fill="none" stroke="#1F1B16" stroke-width="2"/></svg><h3>Call</h3></div><p>Members point curl or a Chat Completions client at the pool's base URL. The contract checks the seat's daily cap and the pool's monthly cap, then makes the one upstream call.</p><span class="tag"><span>invoke</span><span>WIT http</span><span>kv-store</span></span></div>
       <div class="entry"><span class="num">04</span><div class="ttl"><svg class="vig" viewBox="0 0 96 64" aria-hidden="true"><rect x="20" y="6" width="44" height="52" rx="4" fill="#D3C5AA"/><circle cx="42" cy="14" r="2.6" fill="#7A6A4C"/><g transform="rotate(-4 46 40)"><rect x="18" y="33" width="56" height="14" rx="2" fill="#FBF8F1" stroke="#8E2A1E" stroke-width="2"/><path d="M24 40h44" stroke="#8E2A1E" stroke-width="2" stroke-dasharray="5 3"/></g></svg><h3>Check out</h3></div><p>Revoking a member marks the seat in the contract, then deletes their agent. It is designed to stop them at their next call, and the sealed key does not change.</p><span class="tag"><span>deleteAgent</span></span></div>
     </div>
-    <p class="caveat">All four steps are built and tested offline (the contract against an in-memory host, the API against fakes); none has run on testnet yet.</p>
+    <p class="caveat">All four steps are built and tested offline (the contract against an in-memory host, the API against fakes; the Terminal 3 SDK calls and the browser screens have no unit tests); none has run on testnet yet.</p>
   </div>
 </section>
 
@@ -403,12 +408,12 @@ footer.foot a:hover{color:var(--ink)}
   -H "Authorization: Bearer $SEAT_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}'</pre>
-        <div class="row"><small>Text only and not streamed: a reply comes back whole, or the call times out at T3's 30 s egress limit.</small><button class="copy" id="copy" type="button">Copy</button></div>
+        <div class="row"><small>Text only and not streamed: a reply comes back whole, or the call times out at T3's 30 s egress limit (per T3's changelog).</small><button class="copy" id="copy" type="button">Copy</button></div>
       </div>
       <div class="term" id="term">
         <div class="term-bar"><span>what Terminal 3 testnet answered</span><span>2026-11-13 16:55 UTC</span></div>
 <pre><span class="line"><span class="c">$</span> npm run spike -- handshake</span><span class="line"><span class="k">env           </span>testnet</span><span class="line"><span class="k">node          </span>cn-api.sg.testnet.t3n.terminal3.io</span><span class="line"><span class="k">trust anchor  </span>unsafe: false · 3 expected peer ids</span><span class="line"><span class="k">load_wasm     </span>   28 ms</span><span class="line"><span class="k">trust_anchor  </span>  331 ms</span><span class="line"><span class="k">handshake     </span>  268 ms</span><span class="line"><span class="k">result        </span><span class="ok">ok</span> · sdk 5.32.0</span></pre>
-        <p class="term-note">Re-set from <span class="mono">evidence/spike-handshake.json</span> (our layout, its values). This is the only testnet handshake so far: the member call above has not run on testnet yet.</p>
+        <p class="term-note">Re-set from <span class="mono">evidence/spike-handshake.json</span> (our layout, its values). This is the only recorded testnet handshake so far: the member call above has not run on testnet yet.</p>
       </div>
     </div>
   </div>
@@ -418,12 +423,12 @@ footer.foot a:hover{color:var(--ink)}
   <div class="wrap">
     <p class="kicker">Limits</p>
     <h2>Honest by design.</h2>
-    <p class="lede">These lines are copied from the README's limits, and the product pages say the same.</p>
+    <p class="lede">These lines come from the README's limits.</p>
     <ul class="limits">
       <li><span class="stamp">Verified email</span><div><q>An email code proves control of an inbox only.</q><cite>README · Honest limits</cite></div></li>
-      <li><span class="stamp">Not streamed</span><div><q>A reply is returned whole, within T3's 30 s egress bound</q><cite>README · Honest limits</cite></div></li>
+      <li><span class="stamp">Not streamed</span><div><q>A reply is returned whole, or the call times out at T3's 30 s egress bound</q><cite>README · Honest limits</cite></div></li>
       <li><span class="stamp">Soft caps</span><div><q>Caps are soft under parallel calls. Counters settle after the reply.</q><cite>README · Honest limits · so owners should also set a spend limit at their provider</cite></div></li>
-      <li><span class="stamp">Who can read it</span><div><p>Members never see the key, and Keypool's web server never receives it in the clear. Keypool's own Terminal 3 tenant account administers the contract-only map, so it could read or replace the entry: owners trust Keypool's published contract, its tenant account and Terminal 3's enclave.</p></div></li>
+      <li><span class="stamp">Who can read it</span><div><p>Members never see the key, and Keypool's web server never receives it in the clear. Keypool's own Terminal 3 tenant account administers the contract-only map, so it could read or replace the entry: owners trust Keypool's published contract, its tenant account and Terminal 3's enclave. Reads of the map from outside the contract have not been tested yet.</p></div></li>
     </ul>
   </div>
 </section>
@@ -432,8 +437,8 @@ footer.foot a:hover{color:var(--ink)}
   <div class="wrap ledger-card">
     <div>
       <p class="kicker">The register</p>
-      <h2>Usage is counted from <em>signed reports,</em> not from us.</h2>
-      <p class="lede" style="margin-bottom:24px">The traction page counts external members (registered, active, repeat) from files the repo's usage-snapshot script writes to <span class="mono">evidence/usage/</span>, meant to run daily and be committed, each holding Terminal 3's signed usage report with emails redacted. Team and test accounts are counted apart. Today it is empty: no snapshot has run, and nothing on it is simulated.</p>
+      <h2>Every count sits <em>beside a signed report.</em></h2>
+      <p class="lede" style="margin-bottom:24px">Member counts (registered, active, repeat) come from the contract's own seat counters, with team and test accounts counted apart. Each snapshot also stores Terminal 3's signed org-wide usage report, emails redacted, to check them against. The script is meant to run daily and be committed; no snapshot has run yet, and nothing on the page is simulated.</p>
       <a class="btn alt" href="/traction">Open the traction page</a>
     </div>
     <figure class="shot">
@@ -470,7 +475,7 @@ footer.foot a:hover{color:var(--ink)}
     <div class="faq">
       <details><summary>Can my members see the key?</summary><p>No. A member holds a seat key, which reaches only their own capped seat. The provider key stays in the contract-only map, and the contract makes the upstream call.</p></details>
       <details><summary>Does the key pass through Keypool's server?</summary><p>Not in the clear. Terminal 3 testnet only accepts browsers from its own site, so this site relays your Terminal 3 session; the session is encrypted end to end by the Terminal 3 SDK, so the relay carries ciphertext. Seat keys do pass through our proxy on every call, and they never include the provider key.</p></details>
-      <details><summary>Is it live?</summary><p>Not yet. The app is deployed, but sign-in stays off until this deployment has its Terminal 3 developer key, and the contract is not registered on testnet yet. The one thing that has run on Terminal 3 testnet is the handshake shown above. Once sign-in opens, credits are test credits. The strip at the top of this page reads the live status.</p></details>
+      <details><summary>Is it live?</summary><p>Not yet. The app is deployed, but sign-in stays off until this deployment has its Terminal 3 developer key, and the contract is not registered on testnet yet. So far only the handshake shown above (and two relay requests) have run against Terminal 3 testnet. Once sign-in opens, credits are test credits. The strip at the top of this page reads the live status.</p></details>
       <details><summary>Which clients work?</summary><p>curl and clients that let you set a base URL for the Chat Completions API; the seat card gives curl, Python and .env snippets. Text only: tool and function calls are refused, and replies are not streamed.</p></details>
       <details><summary>What happens when I check someone out?</summary><p>The contract marks their seat revoked and their Terminal 3 agent is deleted, so their next call is refused. The key does not change, so nobody else needs a new one. This is tested offline; it has not run on testnet yet.</p></details>
       <details><summary>Am I allowed to share my key?</summary><p>That depends on your provider's terms, and the owner answers to them: creating a pool asks you to tick a box saying so. Keypool does not make sharing allowed.</p></details>

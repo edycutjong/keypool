@@ -62,7 +62,7 @@ trusted; reads of the contract's maps from outside the contract have not been te
 
 - **Testnet, test credits.** Every page says "testnet".
 - **Verified email, not unique human.** An email code proves control of an inbox only.
-- **Non-streaming.** A reply is returned whole, within T3's 30 s egress bound; `stream: true` gets the finished reply as one SSE chunk, flagged `x-keypool-streaming: emulated`.
+- **Non-streaming.** A reply is returned whole, or the call times out at T3's 30 s egress bound (per T3's changelog; not yet observed on testnet); `stream: true` gets the finished reply as one SSE chunk, flagged `x-keypool-streaming: emulated`.
 - **Caps are soft under parallel calls.** Counters settle after the reply. T3 quotas do not cap upstream spend, and the per-agent quota API in SDK 5.32.0 is operator-only (see [DX-REPORT](docs/DX-REPORT.md)), so the contract's KV counters are the only caps. Owners should also set a spend limit at their provider.
 - **Who can read the key.** Members never see it, and Keypool's web server never receives it in the clear (the owner's encrypted session passes through our same-origin relay as ciphertext). Keypool's own T3 tenant account administers the contract-only map, so it could read or replace the entry; owners trust Keypool's published contract, its tenant account and T3's enclave. Reads of the map from outside the contract have not been tested yet.
 - **Seat keys pass through our proxy** as the Bearer of each call. They never include the upstream key; a leaked seat key reaches only that member's capped, revocable seat.
