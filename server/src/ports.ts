@@ -1,4 +1,5 @@
 import type { ReportEvidence } from "../../t3/src/evidence.js";
+import type { ReportCheck } from "../../t3/src/verify.js";
 
 // The two things the API needs from T3, as interfaces so every route is tested offline against a
 // fake and runs on testnet against `t3Ports` (t3ports.ts) unchanged.
@@ -33,7 +34,7 @@ export interface OrgPort {
 }
 
 /** T3's signed org usage report for a window (see t3/src/evidence.ts) + the activity count. */
-export type UsageEvidence = ReportEvidence & { activity_count: number };
+export type UsageEvidence = ReportEvidence & { activity_count: number; check: ReportCheck };
 
 export interface ActivityEntry {
   custom?: Record<string, string> | null;

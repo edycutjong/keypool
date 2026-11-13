@@ -5,6 +5,7 @@
 import { createUsageReportClientFromSession } from "@terminal3/t3n-sdk";
 import type { T3nClient } from "@terminal3/t3n-sdk";
 import { reportEvidence, type ReportEvidence } from "./evidence.js";
+import { verifyUsageReport, type ReportCheck } from "./verify.js";
 
 export interface MintedSeat {
   agentDid: string;
@@ -42,13 +43,14 @@ export class SeatAdmin {
     await this.client.deleteAgent(this.orgDid, agentDid);
   }
 
-  async usageEvidence(fromMs: number, toMs: number): Promise<ReportEvidence & { activity_count: number }> {
+  /** The signed report (+ the offline hash/signature check) and the activity count for a window. */
+  async usageEvidence(fromMs: number, toMs: number): Promise<ReportEvidence & { activity_count: number; check: ReportCheck }> {
     const usage = createUsageReportClientFromSession(this.client, this.nodeUrl);
     const [report, count] = await Promise.all([
       usage.getOrgUsageReport({ orgDid: this.orgDid, fromMs, toMs }),
       usage.getOrgActivityCountForWindow(this.orgDid, fromMs, toMs),
     ]);
-    return { ...reportEvidence(report), activity_count: count };
+    return { ...reportEvidence(report), activity_count: count, check: verifyUsageReport(report) };
   }
 
   /** Every page of the org activity log for one pool (entries the contract tagged `custom.pool`). */

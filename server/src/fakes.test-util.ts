@@ -81,7 +81,8 @@ export class FakeOrg implements OrgPort {
   }
   async usageEvidence(from: number, to: number) {
     this.rec("usageEvidence", from, to);
-    return { window: { from_ms: from, to_ms: to }, report_id: "r1", report_sha256: "ab".repeat(32), report: {}, redacted: false, signature: "sig", truncated: false, activity_count: 3 };
+    return { window: { from_ms: from, to_ms: to }, report_id: "r1", report_sha256: "ab".repeat(32), report: {}, redacted: false, signature: "sig", truncated: false, activity_count: 3,
+      check: { hash_alg: "sha256" as const, hash_ok: true, sig_ok: true, sig_scheme: "digest" as const, recovered: "0xab", node_id: "0xab", pub_key_matches: true, note: "" } };
   }
   async poolActivity(pool: string) {
     this.rec("poolActivity", pool);
