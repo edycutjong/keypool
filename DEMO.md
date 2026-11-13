@@ -24,6 +24,7 @@ The upstream key exists only inside the contract-only map. The API never receive
 | Install and unit tests (134) | `npm install && npm test` | no |
 | Build the WASM contract | `npm run contract:build` | no |
 | Testnet handshake (evidence: `evidence/spike-handshake.json`) | `npm run spike -- handshake` | no |
+| Testnet handshake through the deployed relay (evidence: `evidence/relay-handshake.json`) | `npx tsx scripts/relay-handshake.ts https://keypool.vercel.app/t3` | no |
 | Admin check, deploy contract and maps | `npm run spike -- admin` then `npm run spike -- deploy` | yes (`~/.config/t3/keypool.env`) |
 | Create a pool | `npm run spike -- pool <owner inbox>` | yes + inbox |
 | Whole core flow: seal, invite, member call, revoke | `npm run spike -- flow <owner inbox> <member inbox> --keep` | yes + 2 inboxes |
