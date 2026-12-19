@@ -1,0 +1,25 @@
+{
+  "stage": "deploy",
+  "contract_tail": "keypool",
+  "contract_id": 1326,
+  "version": "1.0.2",
+  "wasm_sha256": "1ee8f776dc242fd0dc06422b6b85d41bcc0b36a273909f730122cbf2e7136a3c",
+  "maps": {
+    "kp-config": "updated",
+    "kp-keys": "updated",
+    "kp-pools": "updated",
+    "kp-seats": "updated",
+    "kp-invites": "updated",
+    "kp-tickets": "updated",
+    "kp-enroll": "updated",
+    "kp-index": "updated",
+    "kp-revoked": "updated"
+  },
+  "init": {
+    "admin_did": "did:t3n:f600…b2",
+    "ok": true,
+    "version": "1.0.2"
+  },
+  "sdk": "5.32.0",
+  "recorded_at": "2026-12-19T18:57:57.784Z"
+}

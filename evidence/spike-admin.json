@@ -1,0 +1,14 @@
+{
+  "stage": "admin",
+  "tenant_did": "did:t3n:f600…b2",
+  "org_did": "did:t3n:f600…b2",
+  "me_keys": [
+    "created_at",
+    "label",
+    "quotas",
+    "status",
+    "tenant"
+  ],
+  "sdk": "5.32.0",
+  "recorded_at": "2026-12-19T18:52:33.104Z"
+}
