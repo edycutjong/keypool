@@ -3,7 +3,7 @@ package keypool:contract@1.0.0;
 // Linked against the `tenant-http` world: base (tenant-context, logging, kv-store) + http.
 // No clock import: day/month buckets come from tenant-context.cluster-timestamp-secs.
 world keypool {
-    import host:tenant/tenant-context@1.0.0;
+    import host:tenant/tenant-context@2.0.0;
     import host:interfaces/logging@2.1.0;
     import host:interfaces/kv-store@2.1.0;
     import host:interfaces/http@2.1.0;

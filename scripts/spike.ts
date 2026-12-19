@@ -167,7 +167,15 @@ const stages: Record<string, (args: string[]) => Promise<void>> = {
         await s.tenant!.maps.create({ tail, visibility: "private", readers: acl, writers: acl });
         maps[tail] = "created";
       } catch (e) {
-        maps[tail] = `error: ${(e as Error).message.slice(0, 160)}`;
+        const msg = (e as Error).message;
+        if (!/already exists/i.test(msg)) {
+          maps[tail] = `error: ${msg.slice(0, 160)}`;
+          continue;
+        }
+        // Re-deploy: the map still lists the previous registration's contract id.
+        // Point it at this one (docs: tips/create-kv-maps, "When you re-deploy").
+        await s.tenant!.maps.update(tail, { readers: acl, writers: acl });
+        maps[tail] = "updated";
       }
     }
     const init = (await s.tenant!.contracts.execute(CONTRACT_TAIL, { version, functionName: "init", input: { org_did: orgDid } })) as Record<string, unknown>;
