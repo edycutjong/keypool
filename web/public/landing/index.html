@@ -290,7 +290,7 @@ footer.foot a:hover{color:var(--ink)}
 </head>
 <body>
 <div class="slip" id="status" data-live="unknown" role="status">
-  <div class="wrap"><span class="dot" aria-hidden="true"></span><span id="status-text"><strong>Terminal 3 testnet.</strong> Sign-in opens once this deployment has its Terminal 3 developer key; live status: <a href="/api/config">/api/config</a>.</span></div>
+  <div class="wrap"><span class="dot" aria-hidden="true"></span><span id="status-text"><strong>Terminal 3 testnet.</strong> Live status of this deployment: <a href="/api/config">/api/config</a>.</span></div>
 </div>
 
 <header class="top">
@@ -475,7 +475,7 @@ footer.foot a:hover{color:var(--ink)}
     <div class="faq">
       <details><summary>Can my members see the key?</summary><p>No. A member holds a seat key, which reaches only their own capped seat. The provider key stays in the contract-only map, and the contract makes the upstream call.</p></details>
       <details><summary>Does the key pass through Keypool's server?</summary><p>Not in the clear. Terminal 3 testnet only accepts browsers from its own site, so this site relays your Terminal 3 session; the session is encrypted end to end by the Terminal 3 SDK, so the relay carries ciphertext. Seat keys do pass through our proxy on every call, and they never include the provider key.</p></details>
-      <details><summary>Is it live?</summary><p>Not yet. The app is deployed, but sign-in stays off until this deployment has its Terminal 3 developer key, and the contract is not registered on testnet yet. So far only the handshake shown above (and two relay requests) have run against Terminal 3 testnet. Once sign-in opens, credits are test credits. The strip at the top of this page reads the live status.</p></details>
+      <details><summary>Is it live?</summary><p>On testnet, early. The contract is registered on Terminal 3 testnet and this app is connected to it. The full owner and member flow has not run there yet, and nobody has joined. Credits are test credits. The strip at the top of this page reads the live status.</p></details>
       <details><summary>Which clients work?</summary><p>curl and clients that let you set a base URL for the Chat Completions API; the seat card gives curl, Python and .env snippets. Text only: tool and function calls are refused, and replies are not streamed.</p></details>
       <details><summary>What happens when I check someone out?</summary><p>The contract marks their seat revoked and their Terminal 3 agent is deleted, so their next call is refused. The key does not change, so nobody else needs a new one. This is tested offline; it has not run on testnet yet.</p></details>
       <details><summary>Am I allowed to share my key?</summary><p>That depends on your provider's terms, and the owner answers to them: creating a pool asks you to tick a box saying so. Keypool does not make sharing allowed.</p></details>

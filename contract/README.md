@@ -5,13 +5,13 @@ Rust → WASM component (`wasm32-wasip2`) for the T3 Network TEE, testnet.
 - **Host imports**: `tenant-context`, `logging`, `kv-store`, `http`, the imports that select T3's
   `tenant-http` world. The `wasm32-wasip2` build also pulls in the standard WASI imports
   (`wasi:cli/*`, `wasi:io/*`, `wasi:clocks/monotonic-clock`; see `docs/DX-REPORT.md`). No `clock` host
-  import: day/month buckets come from `tenant-context.cluster-timestamp-secs`. Not yet registered on testnet.
+  import: day/month buckets come from `tenant-context.cluster-timestamp-secs`. Registered on testnet as v1.0.2 (`evidence/spike-deploy.json`).
 - **Exports**: `init`, `create-pool`, `seal-key`, `pool-status`, `chat`, `open-invite`, `claim-seat`,
   `owner-ticket`, `member-ticket`, `redeem-ticket`, `begin-join`, `record-agent`, `bind-seat`,
   `confirm-delivery`, `revoke-seat`, `reissue-seat`, `kill-pool`, `unkill-pool`, `set-caps`, `seat-status`,
   `seat-export`, `note-topup`. No function returns the sealed key; `src/tests.rs` fails if the export list changes.
-- **Maps** (`private`, readers = writers = this contract, created by `scripts/spike.ts deploy`, not yet
-  run): `kp-config`, `kp-keys`, `kp-pools`, `kp-seats`, `kp-invites` (keyed by sha256 of the invite code),
+- **Maps** (`private`, readers = writers = this contract, created by `scripts/spike.ts deploy`, which has
+  run on testnet): `kp-config`, `kp-keys`, `kp-pools`, `kp-seats`, `kp-invites` (keyed by sha256 of the invite code),
   `kp-tickets` (sha256 of the browser's nonce → host-stamped DID, 5 min), `kp-enroll`, `kp-index` (pool ids;
   Keypool does not import the host KV `scan`; also per-owner pool lists, the global minted-seat count and
   the global top-up total), `kp-revoked` (revocation markers, written only by revoke / re-issue / the
