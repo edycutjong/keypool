@@ -24,7 +24,9 @@ export async function handle(req: Request): Promise<Response> {
   }
   try {
     return await (await built)(req);
-  } catch {
+  } catch (e) {
+    // Name and message only, for the server log; the caller still gets the fixed text below.
+    console.error("t3 session failed:", e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 300) : "unknown error");
     return jsonErr(502, "keypool_t3_unreachable", "Could not reach Terminal 3 testnet; try again in a moment.");
   }
 }

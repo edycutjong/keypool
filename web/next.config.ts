@@ -7,9 +7,12 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // server/ and t3/ are sibling workspaces written for Node ESM (`./x.js` imports of .ts files).
 
+  // The T3 SDK loads its WASM component from its own dist/ folder at run time, so on the server it stays
+  // a real node_modules package instead of being bundled, and the .wasm files are traced in by name.
+  serverExternalPackages: ["@terminal3/t3n-sdk"],
   outputFileTracingRoot: root,
   // /traction reads the daily evidence commits from the repo's evidence/ folder at request time.
-  outputFileTracingIncludes: { "/traction": ["../evidence/**/*"], "/judge": ["../evidence/**/*"] },
+  outputFileTracingIncludes: { "/api/*": ["../node_modules/@terminal3/**/*.wasm"], "/p/*": ["../node_modules/@terminal3/**/*.wasm"], "/traction": ["../evidence/**/*"], "/judge": ["../evidence/**/*"] },
   turbopack: { root },
   poweredByHeader: false,
   // The landing page is one static file (public/landing/index.html); "/" serves it before the app routes.
