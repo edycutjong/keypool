@@ -42,7 +42,7 @@ export interface ActivityEntry {
 }
 
 export interface ServerConfig {
-  /** Public origin of the app, e.g. https://keypool.vercel.app (no trailing slash). */
+  /** Public origin of the app, e.g. https://keypool.edycu.dev (no trailing slash). */
   publicUrl: string;
   /** HMAC secret for session cookies (≥ 32 bytes). */
   sessionSecret: string;

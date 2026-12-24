@@ -10,7 +10,7 @@ const data = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "600"], display
 const card = { url: "/landing/og.png?v=3", width: 1200, height: 630, alt: "Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out." };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://keypool.vercel.app"),
+  metadataBase: new URL("https://keypool.edycu.dev"),
   title: "Keypool — share one API key, members never see it",
   description: "Share one LLM API key with your team or class. Each person signs in with their email and gets their own capped seat. Terminal 3 testnet.",
   openGraph: {

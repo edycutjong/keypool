@@ -4,13 +4,13 @@
 
 **Share one LLM API key with your team or class. Each person signs in with their email, gets their own T3 agent and a capped allowance. Members never see the key; it is never sent to our web server in the clear.**
 
-[Live app (T3 testnet)](https://keypool.vercel.app) · [Traction dashboard](https://keypool.vercel.app/traction) · [Judge page](https://keypool.vercel.app/judge) · [DEMO.md](DEMO.md) · [Friction log](docs/DX-REPORT.md)
+[Live app (T3 testnet)](https://keypool.edycu.dev) · [Traction dashboard](https://keypool.edycu.dev/traction) · [Judge page](https://keypool.edycu.dev/judge) · [DEMO.md](DEMO.md) · [Friction log](docs/DX-REPORT.md)
 
 ![T3 testnet](https://img.shields.io/badge/Terminal%203-testnet-blue) ![Rust WASM contract](https://img.shields.io/badge/contract-Rust%20%E2%86%92%20WASM-orange) ![Next.js](https://img.shields.io/badge/web-Next.js-black) ![License MIT](https://img.shields.io/badge/license-MIT-green) ![tests 134](https://img.shields.io/badge/tests-134%20passing-brightgreen)
 
 </div>
 
-> **Status: early build on T3 Network testnet. Not production.** The key is sealed in a T3 contract that has no function returning it (an export-list test pins the exported functions; separate tests cover scrubbing). The contract is registered on testnet (v1.0.2, contract id 1326, 2026-12-19: [`evidence/spike-deploy.json`](evidence/spike-deploy.json)) and the app at keypool.vercel.app is connected to it. **The owner and member flow (seal a key, join, call, revoke) has not run on testnet yet, and there are no members.** Live evidence so far: the contract deploy and `init`, an admin session ([`evidence/spike-admin.json`](evidence/spike-admin.json)), the deployed API reading the contract's empty seat list (`/api/report`), and two handshakes: one direct ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)) and one through the deployed same-origin relay, 3045 ms from Node ([`evidence/relay-handshake.json`](evidence/relay-handshake.json)). The traction dashboard is empty until real members join; nothing on it is simulated.
+> **Status: early build on T3 Network testnet. Not production.** The key is sealed in a T3 contract that has no function returning it (an export-list test pins the exported functions; separate tests cover scrubbing). The contract is registered on testnet (v1.0.2, contract id 1326, 2026-12-19: [`evidence/spike-deploy.json`](evidence/spike-deploy.json)) and the app at keypool.edycu.dev is connected to it. **The owner and member flow (seal a key, join, call, revoke) has not run on testnet yet, and there are no members.** Live evidence so far: the contract deploy and `init`, an admin session ([`evidence/spike-admin.json`](evidence/spike-admin.json)), the deployed API reading the contract's empty seat list (`/api/report`), and two handshakes: one direct ([`evidence/spike-handshake.json`](evidence/spike-handshake.json)) and one through the deployed same-origin relay, 3045 ms from Node ([`evidence/relay-handshake.json`](evidence/relay-handshake.json)). The traction dashboard is empty until real members join; nothing on it is simulated.
 
 ## 🧭 How it works
 

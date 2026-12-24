@@ -6,20 +6,20 @@
 <title>Keypool: share one API key, members never see it (Terminal 3 testnet)</title>
 <meta name="description" content="Share one LLM API key with your team or class: each person signs in with an email code and gets a capped seat. The key stays sealed. Terminal 3 testnet.">
 <meta name="author" content="edycutjong">
-<link rel="canonical" href="https://keypool.vercel.app/">
+<link rel="canonical" href="https://keypool.edycu.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Keypool">
 <meta property="og:title" content="Your team's API key finally leaves the group chat.">
 <meta property="og:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
-<meta property="og:url" content="https://keypool.vercel.app/">
-<meta property="og:image" content="https://keypool.vercel.app/landing/og.png?v=3">
+<meta property="og:url" content="https://keypool.edycu.dev/">
+<meta property="og:image" content="https://keypool.edycu.dev/landing/og.png?v=3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Your team's API key finally leaves the group chat.">
 <meta name="twitter:description" content="Paste it once. Each person signs in with an email code and gets their own capped seat. Terminal 3 testnet.">
-<meta name="twitter:image" content="https://keypool.vercel.app/landing/og.png?v=3">
+<meta name="twitter:image" content="https://keypool.edycu.dev/landing/og.png?v=3">
 <meta name="theme-color" content="#F4EFE4">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="preload" href="/landing/fonts/bodoni-moda-normal-400-800.woff2" as="font" type="font/woff2" crossorigin>
@@ -404,7 +404,7 @@ footer.foot a:hover{color:var(--ink)}
           <button role="tab" id="tab-python" aria-selected="false" aria-controls="snip" data-tab="python" tabindex="-1">Python</button>
           <button role="tab" id="tab-env" aria-selected="false" aria-controls="snip" data-tab="env" tabindex="-1">.env</button>
         </div>
-<pre id="snip" role="tabpanel" aria-labelledby="tab-curl" tabindex="0">curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \
+<pre id="snip" role="tabpanel" aria-labelledby="tab-curl" tabindex="0">curl https://keypool.edycu.dev/p/POOL_ID/v1/chat/completions \
   -H "Authorization: Bearer $SEAT_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}'</pre>
@@ -534,9 +534,9 @@ footer.foot a:hover{color:var(--ink)}
 
   // seat card tabs + copy
   var S = {
-    curl: 'curl https://keypool.vercel.app/p/POOL_ID/v1/chat/completions \\\n  -H "Authorization: Bearer $SEAT_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}\'',
-    python: 'from openai import OpenAI\nclient = OpenAI(base_url="https://keypool.vercel.app/p/POOL_ID/v1", api_key="YOUR_SEAT_KEY")\nr = client.chat.completions.create(model="MODEL", messages=[{"role": "user", "content": "Say hello"}])\nprint(r.choices[0].message.content)',
-    env: 'OPENAI_BASE_URL=https://keypool.vercel.app/p/POOL_ID/v1\nOPENAI_API_KEY=YOUR_SEAT_KEY'
+    curl: 'curl https://keypool.edycu.dev/p/POOL_ID/v1/chat/completions \\\n  -H "Authorization: Bearer $SEAT_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"model":"MODEL","messages":[{"role":"user","content":"Say hello"}]}\'',
+    python: 'from openai import OpenAI\nclient = OpenAI(base_url="https://keypool.edycu.dev/p/POOL_ID/v1", api_key="YOUR_SEAT_KEY")\nr = client.chat.completions.create(model="MODEL", messages=[{"role": "user", "content": "Say hello"}])\nprint(r.choices[0].message.content)',
+    env: 'OPENAI_BASE_URL=https://keypool.edycu.dev/p/POOL_ID/v1\nOPENAI_API_KEY=YOUR_SEAT_KEY'
   };
   var snip = document.getElementById("snip"), tabs = [].slice.call(document.querySelectorAll(".tabs button"));
   function pick(b, focus){ tabs.forEach(function(x){ var on = x===b; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; });

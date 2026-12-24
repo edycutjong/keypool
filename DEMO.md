@@ -32,7 +32,7 @@ The upstream key exists only inside the contract-only map. The API never receive
 | Signed usage report | `npm run spike -- usage` | yes |
 | Daily signed evidence snapshot | `npm run usage-snapshot` | yes |
 
-Credentials stay in `~/.config/`, never in the tree. Then set the Vercel env vars and check `https://keypool.vercel.app/api/config` returns `configured:true`.
+Credentials stay in `~/.config/`, never in the tree. Then set the Vercel env vars and check `https://keypool.edycu.dev/api/config` returns `configured:true`.
 
 ## Demo path (≈3 min once live)
 
