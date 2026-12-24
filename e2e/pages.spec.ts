@@ -13,6 +13,7 @@ test("the judge page opens with no session and links the repo", async ({ request
   expect(res.status()).toBe(200);
   const html = await res.text();
   expect(html).toContain("For judges");
+  expect(html).toContain("each member signs in by email");
   expect(html).toContain("https://github.com/edycutjong/keypool");
 });
 
