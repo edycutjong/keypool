@@ -4,7 +4,7 @@
 
 **Share one LLM API key with your team or class. Each person signs in with their email, gets their own T3 agent and a capped allowance. Members never see the key; it is never sent to our web server in the clear.**
 
-[Live app (T3 testnet)](https://keypool.edycu.dev) · [Traction dashboard](https://keypool.edycu.dev/traction) · [Judge page](https://keypool.edycu.dev/judge) · [DEMO.md](DEMO.md) · [Friction log](docs/DX-REPORT.md)
+[Live app (T3 testnet)](https://keypool.edycu.dev) · [Demo video (2:50)](https://youtu.be/qk-81MxXc9A) · [Traction dashboard](https://keypool.edycu.dev/traction) · [Judge page](https://keypool.edycu.dev/judge) · [DEMO.md](DEMO.md) · [Friction log](docs/DX-REPORT.md)
 
 [![CI/CD](https://github.com/edycutjong/keypool/actions/workflows/ci.yml/badge.svg)](https://github.com/edycutjong/keypool/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/edycutjong/keypool)](https://github.com/edycutjong/keypool/releases) ![T3 testnet](https://img.shields.io/badge/Terminal%203-testnet-blue) ![Rust WASM contract](https://img.shields.io/badge/contract-Rust%20%E2%86%92%20WASM-orange) ![Next.js](https://img.shields.io/badge/web-Next.js-black) ![License MIT](https://img.shields.io/badge/license-MIT-green) ![tests 134](https://img.shields.io/badge/tests-134%20passing-brightgreen)
 
