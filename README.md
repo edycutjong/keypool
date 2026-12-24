@@ -32,10 +32,10 @@
 ## 📸 See it in Action
 
 <div align="center">
-  <img src="docs/readme.png" alt="The live Keypool landing page" width="100%">
+  <a href="https://youtu.be/qk-81MxXc9A"><img src="docs/demo.gif" alt="Keypool: seat 03 is checked out while the key stays sealed, then the live sign-in step completes a Terminal 3 testnet handshake" width="100%"></a>
 </div>
 
-The live landing page on 24 December 2026. The key rack is an illustration, not live data. [Watch the 2:50 demo](https://youtu.be/qk-81MxXc9A).
+Recorded from the live site on 24 December 2026: the landing page, then the sign-in step with a real Terminal 3 testnet handshake. The key rack is an illustration, not live data. Click to watch the full demo (2:50).
 
 ## 💡 The Problem & Solution
 
