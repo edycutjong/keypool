@@ -15,7 +15,7 @@ flowchart LR
   T -->|signed getOrgUsageReport| D[/traction dashboard/]
 ```
 
-The upstream key exists only inside the contract-only map. The API never receives it; it sees each seat key and forwards it to T3.
+The upstream key is designed to live only in the contract-only map. No API route accepts it; the API sees each seat key and forwards it to T3. Keypool's own tenant account administers that map, so it could read or replace the key. Full diagram: https://keypool.edycu.dev/architecture.html
 
 ## Reproduce
 

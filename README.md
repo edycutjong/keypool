@@ -52,16 +52,9 @@ A team shares one API key in a group chat. Anyone can leak it or burn the budget
 
 ## 🏗️ Architecture & Tech Stack
 
-```mermaid
-flowchart LR
-  O[Owner browser<br/>email OTP session] -->|key pasted in encrypted T3 session| C
-  M[Member client<br/>OpenAI-compatible, seat key as Bearer] -->|POST /p/pool/v1/chat/completions| P[Keypool API on Vercel<br/>server/ + web/]
-  P -->|invoke chat, seat key| C[(Keypool contract in T3 TEE<br/>Rust to WASM)]
-  C -->|KV: caps, counters, kp-revoked| C
-  C -->|WIT http, non-streaming, the pool's one upstream host| U[Upstream LLM provider]
-  P -->|createAgent, fundAgent, deleteAgent,<br/>grants, activity log| T[T3 tenant APIs]
-  T -->|signed getOrgUsageReport| D[/traction dashboard/]
-```
+<a href="https://keypool.edycu.dev/architecture.html"><img src="docs/architecture.png" alt="Keypool architecture: the provider key is designed to go from the owner's browser, as ciphertext through the relay, into a contract-only map on Terminal 3 testnet. Members use their own seat key through the proxy. Solid lines have run on testnet; dashed lines have not." width="100%"></a>
+
+[Open the interactive version](https://keypool.edycu.dev/architecture.html) to follow each flow step by step.
 
 | Part | Where | State today |
 |---|---|---|

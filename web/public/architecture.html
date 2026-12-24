@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keypool architecture: where the key lives (Terminal 3 testnet)</title>
+<meta name="description" content="How Keypool shares one LLM API key on Terminal 3 testnet: where the provider key lives, who can touch it, and which parts have run on testnet.">
+<meta name="author" content="edycutjong">
+<link rel="canonical" href="https://keypool.edycu.dev/architecture.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Keypool">
+<meta property="og:title" content="Keypool architecture: where the key lives, and who can touch it">
+<meta property="og:description" content="Trust boundaries, two kinds of key and four flows, with what has and has not run on Terminal 3 testnet.">
+<meta property="og:url" content="https://keypool.edycu.dev/architecture.html">
+<meta property="og:image" content="https://keypool.edycu.dev/landing/og.png?v=3">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Keypool: a sealed key box above a rack of numbered brass seat fobs; seat 03 is stamped checked out.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Keypool architecture: where the key lives, and who can touch it">
+<meta name="twitter:description" content="Trust boundaries, two kinds of key and four flows, with what has and has not run on Terminal 3 testnet.">
+<meta name="twitter:image" content="https://keypool.edycu.dev/landing/og.png?v=3">
+<meta name="theme-color" content="#F4EFE4">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/landing/fonts/bodoni-moda-normal-400-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/landing/fonts/instrument-sans-normal-400-700.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add("js");</script>
+<style>
+@font-face{font-family:"Bodoni Moda";font-style:normal;font-weight:400 800;font-display:swap;src:url(/landing/fonts/bodoni-moda-normal-400-800.woff2) format("woff2")}
+@font-face{font-family:"Bodoni Moda";font-style:italic;font-weight:400 800;font-display:swap;src:url(/landing/fonts/bodoni-moda-italic-400-800.woff2) format("woff2")}
+@font-face{font-family:"Instrument Sans";font-style:normal;font-weight:400 700;font-display:swap;src:url(/landing/fonts/instrument-sans-normal-400-700.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(/landing/fonts/ibm-plex-mono-normal-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:600;font-display:swap;src:url(/landing/fonts/ibm-plex-mono-normal-600.woff2) format("woff2")}
+:root{
+  --bg:#F4EFE4;--card:#FBF8F1;--ink:#1F1B16;--muted:#5C5446;--rule:#D9CFBD;--brass:#A77B2C;--brass-ink:#75530F;
+  --after:#1E5B47;--void:#8E2A1E;--desk:#E9DFCB;--ink-2:#3A342B;--paper-dark:#26211B;--vault:#E3E8DA;
+  --font-display:"Bodoni Moda","Bodoni 72",Didot,Georgia,serif;
+  --font-body:"Instrument Sans","Helvetica Neue",Arial,sans-serif;
+  --font-data:"IBM Plex Mono",ui-monospace,Menlo,monospace;--radius:6px;
+}
+*{box-sizing:border-box}
+html{overflow-x:clip;-webkit-text-size-adjust:100%;scrollbar-color:var(--brass) var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 var(--font-body)}
+::selection{background:var(--brass);color:var(--card)}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--after);outline-offset:3px;border-radius:4px}
+code{font-family:var(--font-data);font-size:.9em;white-space:nowrap}
+.wrap{max-width:1384px;margin:0 auto;padding:0 32px}
+.skip{position:absolute;left:-9999px;top:8px;background:var(--ink);color:var(--card);padding:12px 18px;border-radius:var(--radius);z-index:2}
+.skip:focus{left:16px}
+
+.slip{background:var(--paper-dark);color:var(--card);font-size:14px;line-height:1.45}
+.slip .wrap{padding-top:9px;padding-bottom:9px}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:12px;padding-bottom:12px}
+.brand{font:italic 700 27px/1 var(--font-display);text-decoration:none;display:inline-flex;align-items:center;gap:10px;min-height:44px}
+.brand svg{width:26px;height:26px}
+header.top nav{display:flex;align-items:center;gap:2px}
+header.top nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;text-decoration:none;font-size:15px;border-radius:var(--radius);transition:background .18s ease}
+header.top nav a:hover{background:var(--desk)}
+header.top nav a.pill{background:var(--ink);color:var(--card);margin-left:6px}
+header.top nav a.pill:hover{background:var(--ink-2)}
+main{border-top:1px solid var(--rule)}
+
+/* the figure (exported to docs/architecture.png) */
+figure.arch{margin:0;padding:32px 0 40px}
+.fig-head{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px 48px;align-items:end;margin-bottom:24px}
+h1{font:500 clamp(36px,3.9vw,56px)/1.05 var(--font-display);letter-spacing:-.012em;margin:0;text-wrap:balance}
+h1 em{font-style:italic;font-weight:600}
+.fig-head p{margin:0;font-size:18px;color:var(--ink-2);max-width:38em}
+.flows{display:none;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
+.flows button{min-height:44px;padding:0 16px;font:600 15px var(--font-body);color:var(--ink);background:transparent;border:1px solid #8A7E69;border-radius:var(--radius);cursor:pointer;transition:background .16s ease}
+.flows button:hover{background:var(--desk)}
+.flows button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.flows p{margin:0 0 0 10px;font-size:16px;color:var(--ink-2);flex:1 1 380px}
+#map{display:block;width:100%;height:auto}
+
+#map text{font-family:var(--font-body);fill:var(--ink)}
+#map .zone{font:600 21px var(--font-display)}
+#map .name{font-size:18px;font-weight:700}#map .big{font-size:21px}
+#map .chipname{font-size:17px;font-weight:600}
+#map .s16{font-size:17px;fill:var(--ink-2)}#map .s15{font-size:16.5px;fill:var(--ink-2)}
+#map .strong{font-weight:700;fill:var(--ink)}
+#map .mono{font:400 16px var(--font-data);fill:var(--ink-2)}#map .mono15{font:400 15.5px var(--font-data);fill:var(--ink-2)}
+#map .bad{fill:var(--void)}
+#map .lb{font-size:17px;font-weight:600}#map .lb.g{fill:var(--after)}#map .lb.b{fill:var(--brass-ink)}
+#map .say{font:italic 500 20px var(--font-display)}
+#map .safeT{font:italic 600 27px var(--font-display);fill:#FBF8F1}#map .safeS{font-size:17px;fill:#EDE5D4}#map .safeM{font:400 16px var(--font-data)}#map .safeN{font-size:17px;font-weight:600;fill:#E2C27E}
+.z-people{fill:var(--card);stroke:var(--rule)}.z-kp{fill:var(--desk);stroke:#CDBF9F}.z-t3{fill:var(--vault);stroke:var(--after);stroke-width:2}
+.node,.chip{fill:var(--card);stroke:#BDB095}.z-people+.node{fill:#fff}
+.chip{stroke:#7F917A}.chip.d{stroke-dasharray:6 4}.chip.fail{stroke:var(--void);stroke-width:1.5}
+.contract{fill:#F4F5EC;stroke:var(--after);stroke-width:1.5}
+.safe{fill:var(--paper-dark)}
+.trust{fill:var(--bg);stroke:var(--void);stroke-width:1.5}
+.hair{stroke:#C3CDB8;fill:none}
+.l{fill:none}.l.ink{stroke:var(--ink);stroke-width:2}.l.prov{stroke:var(--after);stroke-width:5}.l.seat{stroke:var(--brass);stroke-width:3.5}
+.l.d{stroke-dasharray:9 6}.l.risk{stroke:var(--void);stroke-width:2.5;stroke-dasharray:2 5;stroke-linecap:round}
+.casing{fill:none;stroke:#C9D6C5;stroke-width:17;opacity:.75}
+.num circle{fill:var(--card);stroke:var(--ink);stroke-width:1.6}.num text{font-size:15.5px!important;font-weight:700}
+.ran circle{fill:var(--ink)}.ran path{fill:none;stroke:var(--card);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.fob ellipse{fill:var(--brass)}.fob circle{fill:var(--card)}
+.pkey circle,.pkey path{fill:none;stroke:var(--after);stroke-width:3;stroke-linecap:round}
+.pkey.gold circle,.pkey.gold path{stroke:#E2C27E}
+#map .e,#map .n{transition:opacity .2s ease}
+
+/* legend + ledger */
+.legend{list-style:none;margin:18px 0 0;padding:14px 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:10px 32px;font-size:17px;line-height:1.35}
+.legend li{display:flex;align-items:center;gap:12px}
+.legend svg{flex:none;width:64px;height:24px}
+.ledger{margin:8px 0 0;border-top:2px solid var(--ink)}
+.ledger h2{font:600 24px/1.2 var(--font-display);margin:16px 0 4px}
+.ledger ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.ledger li{padding:12px 16px 0;border-left:1px solid var(--rule);font-size:17px;line-height:1.4;color:var(--ink-2)}
+.ledger li:first-child{padding-left:0;border-left:0}.ledger li:last-child{padding-right:0}
+.ledger b{display:block;color:var(--ink);font-weight:700}
+.ledger i{display:block;font:italic 600 21px/1.2 var(--font-display);color:var(--ink);margin:2px 0 6px}
+.ledger .warn i{color:var(--void)}
+.foot{font-size:16px;line-height:1.45;color:var(--ink-2);margin:18px 0 0}
+
+/* routes: the narrow-screen version of the diagram */
+.routes{display:none}
+.route h2{font:600 26px/1.2 var(--font-display);margin:0 0 4px}
+.route>p{margin:0 0 16px;color:var(--ink-2);font-size:16px}
+.rail{list-style:none;margin:0;padding:0}
+.rail li{position:relative;padding:0 0 26px 40px}
+.rail li::before{content:"";position:absolute;left:12px;top:30px;bottom:-14px;border-left:5px dashed var(--c)}
+.rail li:last-child::before{display:none}
+.rail li:last-child{padding-bottom:0}
+.rail .tok{position:absolute;left:0;top:12px;width:29px;height:29px;background:var(--bg)}
+.stop{border:1px solid #BDB095;border-radius:8px;background:var(--card);padding:12px 14px}
+.stop small{display:block;font-size:14px;color:var(--muted)}
+.stop b{display:block;font-size:18px}
+.stop p{margin:4px 0 0;font-size:16px;line-height:1.45;color:var(--ink-2)}
+.stop.kp{background:var(--desk)}.stop.t3{background:var(--vault);border-color:var(--after)}
+.stop.vault{background:var(--paper-dark);border-color:var(--paper-dark)}
+.stop.vault b{font:italic 600 28px/1.15 var(--font-display);color:#FBF8F1}.stop.vault small,.stop.vault p{color:#EDE5D4}
+.stop.risk{background:var(--bg);border-color:var(--void);margin-top:10px}.stop.risk b{color:var(--void);font-size:17px}
+
+/* below the figure */
+section.band{padding:56px 0;border-top:1px solid var(--rule)}
+section.band>.wrap>h2{font:500 clamp(30px,3.2vw,44px)/1.1 var(--font-display);letter-spacing:-.01em;margin:0 0 10px}
+.lede{font-size:18px;color:var(--ink-2);max-width:40em;margin:0 0 28px}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 32px}
+.steps section{border-top:2px solid var(--ink);padding-top:14px}
+.steps h3{font:600 25px/1.2 var(--font-display);margin:0 0 10px}
+.steps h3 span{font-style:italic;color:var(--brass-ink);margin-right:8px}
+.steps ol{margin:0;padding-left:20px}.steps li{margin-bottom:10px;font-size:16px;line-height:1.5}
+.state{background:var(--card)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px}
+.cols h3{font:600 25px/1.2 var(--font-display);margin:0 0 6px}
+.cols ul{list-style:none;margin:0;padding:0}
+.cols li{border-top:1px solid var(--rule);padding:12px 0;font-size:16px;line-height:1.5}
+footer.end{border-top:1px solid var(--rule);padding:24px 0 36px;font-size:14px;color:var(--muted)}
+footer.end .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
+footer.end a{display:inline-flex;align-items:center;min-height:44px;margin-left:16px}
+footer.end nav a:first-child{margin-left:0}
+
+@media (min-width:1100px){
+  .js .flows{display:flex}
+  #map[data-flow] .n,#map[data-flow] .e{opacity:.2}
+  #map[data-flow="1"] .f1,#map[data-flow="2"] .f2,#map[data-flow="3"] .f3,#map[data-flow="4"] .f4,#map[data-flow] .n.ft,#map[data-flow] .e.ft{opacity:1}
+}
+@media (min-width:1100px) and (prefers-reduced-motion:no-preference){
+  #map[data-flow="1"] .f1 .l.d,#map[data-flow="2"] .f2 .l.d,#map[data-flow="3"] .f3 .l.d,#map[data-flow="4"] .f4 .l.d{animation:march .6s linear 4}
+}
+@keyframes march{to{stroke-dashoffset:-15}}
+@media (max-width:1099px){
+  #map,.legend{display:none}
+  .routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+  .fig-head{grid-template-columns:minmax(0,1fr)}
+  .ledger{margin-top:36px}.ledger ul{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}
+  .ledger li:nth-child(3n+1){padding-left:0;border-left:0}
+  .steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}
+  .cols{grid-template-columns:minmax(0,1fr);row-gap:28px}
+}
+@media (max-width:680px){
+  .wrap{padding:0 18px}
+  header.top nav a{padding:0 10px}header.top nav a.home{display:none}
+  .slip{font-size:13.5px}
+  figure.arch{padding:24px 0 32px}
+  .routes,.steps{grid-template-columns:minmax(0,1fr)}
+  .ledger ul{grid-template-columns:minmax(0,1fr);row-gap:0}
+  .ledger li,.ledger li:first-child{padding:12px 0;border-left:0;border-top:1px solid var(--rule)}
+  .ledger li:first-child{border-top:0}
+  section.band{padding:40px 0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media print{.slip,.flows{display:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#flows">Skip to the text version</a>
+<div class="slip"><div class="wrap"><strong>Terminal 3 testnet.</strong> The contract is registered. The owner and member flow has not run on testnet yet, and there are no members.</div></div>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/" aria-label="Keypool home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="3" width="24" height="10" rx="2" fill="none" stroke="#1F1B16" stroke-width="2.4"/><ellipse cx="11" cy="22" rx="4.6" ry="7" fill="#A77B2C"/><ellipse cx="21" cy="22" rx="4.6" ry="7" fill="#A77B2C" opacity=".45"/><circle cx="11" cy="17.6" r="1.4" fill="#F4EFE4"/><circle cx="21" cy="17.6" r="1.4" fill="#F4EFE4"/></svg>Keypool</a>
+  <nav aria-label="Main"><a class="home" href="/">Home</a><a href="/judge">For judges</a><a class="pill" href="https://github.com/edycutjong/keypool">GitHub</a></nav>
+</div></header>
+
+<main>
+<div class="wrap">
+<figure class="arch" id="figure" aria-labelledby="fig-title">
+  <div class="fig-head">
+    <h1 id="fig-title">Where the key lives, <em>and who can touch it.</em></h1>
+    <p>Keypool shares one LLM API key with a team on Terminal 3 testnet. The design keeps the provider key in one contract-only map. Members get a seat key instead.</p>
+  </div>
+  <div class="flows" role="group" aria-label="Highlight one flow in the diagram">
+    <button type="button" data-f="" aria-pressed="true">All flows</button>
+    <button type="button" data-f="1" aria-pressed="false">1 Seal</button>
+    <button type="button" data-f="2" aria-pressed="false">2 Join</button>
+    <button type="button" data-f="3" aria-pressed="false">3 Call</button>
+    <button type="button" data-f="4" aria-pressed="false">4 Revoke</button>
+    <p id="flow-note" aria-live="polite">Pick a flow to follow it on the map.</p>
+  </div>
+<svg id="map" viewBox="0 0 1320 760" role="img" aria-labelledby="architecture-title architecture-desc">
+<title id="architecture-title">Keypool architecture: where the provider key lives</title>
+<desc id="architecture-desc">The owner's browser seals the provider key into a contract-only map inside the Keypool contract on Terminal 3 testnet, through a relay that carries ciphertext. Members call Keypool's proxy with a seat key; the contract checks the seat, then calls the one upstream provider. Keypool's own tenant account could read or replace the provider key. The four numbered flows are written out as text below.</desc>
+<defs>
+<marker id="mG" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1E5B47"/></marker>
+<marker id="mB" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="14" markerHeight="14" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#A77B2C"/></marker>
+<marker id="mI" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1F1B16"/></marker>
+<marker id="mV" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8E2A1E"/></marker>
+</defs>
+<rect class="z-people" x="8" y="8" width="204" height="420" rx="10"/>
+<rect class="z-people" x="8" y="452" width="204" height="300" rx="10"/>
+<rect class="z-kp" x="372" y="8" width="228" height="744" rx="10"/>
+<rect class="z-t3" x="740" y="8" width="376" height="744" rx="10"/>
+<text class="zone" x="24" y="38">Owner</text>
+<text class="zone" x="24" y="482">Member</text>
+<text class="zone" x="388" y="38">Keypool on Vercel</text>
+<text class="zone" x="758" y="38">Terminal 3 testnet</text>
+<g class="n f1 f2 f4">
+<rect class="node" x="20" y="52" width="180" height="364" rx="6"/>
+</g>
+<g class="n f2">
+<rect class="node" x="20" y="496" width="180" height="84" rx="6"/>
+</g>
+<g class="n f3">
+<rect class="node" x="20" y="612" width="180" height="112" rx="6"/>
+</g>
+<g class="n f2 f4">
+<rect class="node" x="388" y="52" width="196" height="244" rx="6"/>
+</g>
+<g class="n f1 f2">
+<rect class="node relay" x="388" y="316" width="196" height="176" rx="6"/>
+</g>
+<g class="n f3">
+<rect class="node" x="388" y="564" width="196" height="172" rx="6"/>
+</g>
+<g class="n f1 f2 f3 f4">
+<rect class="contract" x="772" y="224" width="328" height="516" rx="8"/>
+</g>
+<g class="n f1 f2 f3 f4">
+<rect class="safe" x="792" y="340" width="288" height="120" rx="8"/>
+</g>
+<g class="e f1">
+<path class="casing" d="M200 400H772"/>
+</g>
+<g class="e f2">
+<path class="casing" d="M200 556H292Q300 556 300 548V480Q300 472 308 472H772"/>
+</g>
+<g class="e fr">
+<path class="l ink" d="M200 358H740" marker-end="url(#mI)"/>
+<path class="l ink" d="M584 240H772" marker-end="url(#mI)"/>
+</g>
+<g class="e f1">
+<path class="l prov d" d="M200 400H792" marker-end="url(#mG)"/>
+</g>
+<g class="e f2">
+<path class="l ink d" d="M200 556H292Q300 556 300 548V480Q300 472 308 472H772" marker-end="url(#mI)"/>
+<path class="l seat d" d="M388 262H238Q230 262 230 270V349a9 9 0 0 1 0 18V391a9 9 0 0 1 0 18V508Q230 516 222 516H200" marker-end="url(#mB)"/>
+<path class="l seat d" d="M110 580V612" marker-end="url(#mB)"/>
+</g>
+<g class="e f2 f4">
+<path class="l ink d" d="M584 128H760" marker-end="url(#mI)"/>
+<path class="l ink d" d="M584 282H772" marker-end="url(#mI)"/>
+</g>
+<g class="e f2 f4">
+<path class="l ink d" d="M200 128H388" marker-end="url(#mI)"/>
+</g>
+<g class="e f3">
+<path class="l seat d" d="M200 648H388" marker-end="url(#mB)"/>
+<path class="l seat d" d="M388 648H772" marker-end="url(#mB)"/>
+<path class="l prov d" d="M1080 648H1152" marker-end="url(#mG)"/>
+</g>
+<g class="e ft">
+<path class="l risk" d="M1152 400H1080" marker-end="url(#mV)"/>
+</g>
+<g class="n f1 f2 f4">
+<text class="name" x="34" y="80">Browser</text>
+<text class="s16" x="34" y="104">Signs in with an</text>
+<text class="s16" x="34" y="124">email code.</text>
+<text class="s16" x="34" y="152">Invites members,</text>
+<text class="s16" x="34" y="172">revokes seats.</text>
+<g class="pkey" transform="translate(46 314) scale(1.15)"><circle cx="-7" cy="0" r="5.5"/><path d="M-1.5 0H13M8 0v5.5M12.5 0v5.5"/></g>
+<text class="s16" x="34" y="346">Pastes the</text>
+<text class="s16" x="34" y="366">provider key</text>
+<text class="s16" x="34" y="386">once.</text>
+</g>
+<g class="n f2">
+<text class="name" x="34" y="522">Browser</text>
+<text class="s16" x="34" y="546">Signs in with an</text>
+<text class="s16" x="34" y="566">email code.</text>
+</g>
+<g class="n f3">
+<text class="name" x="34" y="638">API client</text>
+<g class="fob"><ellipse cx="184" cy="634" rx="7.5" ry="11.5"/><circle cx="184" cy="628" r="2"/></g>
+<text class="s16" x="34" y="664">Uses the seat key,</text>
+<text class="s16" x="34" y="684">never the</text>
+<text class="s16" x="34" y="704">provider key.</text>
+</g>
+<g class="n f2 f4">
+<text class="name" x="402" y="80">API</text>
+<text class="mono" x="440" y="80">/api/*</text>
+<text class="s16" x="402" y="108">Handles invites,</text>
+<text class="s16" x="402" y="128">joins and revokes.</text>
+<text class="s16" x="402" y="160">No route accepts</text>
+<text class="s16" x="402" y="180">the provider key.</text>
+<text class="s16" x="402" y="212">Signs in as</text>
+<text class="s16" x="402" y="232">Keypool’s own</text>
+<text class="s16" x="402" y="252">tenant account.</text>
+</g>
+<g class="n f1 f2">
+<text class="name" x="402" y="340">Relay</text>
+<text class="mono" x="454" y="340">/t3/*</text>
+<text class="s16 strong" x="402" y="438">Carries ciphertext</text>
+</g>
+<g class="n f3">
+<text class="name" x="402" y="592">Proxy</text>
+<text class="mono" x="402" y="614">/p/&lt;pool&gt;/v1</text>
+<g class="fob"><ellipse cx="486" cy="648" rx="7.5" ry="11.5"/><circle cx="486" cy="642" r="2"/></g>
+<text class="s16 strong" x="402" y="684">Sees the seat key.</text>
+<text class="s16" x="402" y="705">Keeps only a hash</text>
+<text class="s16" x="402" y="725">of it, in memory.</text>
+</g>
+<g class="n f2 f4">
+<rect class="chip d" x="760" y="56" width="164" height="68" rx="6"/>
+<text class="chipname" x="772" y="84">Agents</text>
+<text class="s15" x="772" y="107">one per member</text>
+<rect class="chip d" x="760" y="132" width="164" height="68" rx="6"/>
+<text class="chipname" x="772" y="160">Credits</text>
+<text class="s15" x="772" y="183">test credits</text>
+</g>
+<g class="n">
+<rect class="chip d" x="932" y="56" width="164" height="68" rx="6"/>
+<text class="chipname" x="944" y="84">Activity log</text>
+<text class="s15" x="944" y="107">calls per seat</text>
+<rect class="chip fail" x="932" y="132" width="164" height="68" rx="6"/>
+<text class="chipname" x="944" y="160">Usage report</text>
+<text class="mono15 bad" x="944" y="183">not_org_admin</text>
+</g>
+<g class="n f1 f2 f3 f4">
+<text class="name big" x="792" y="254">Keypool contract</text>
+<text class="s16" x="792" y="277">Rust to WASM, runs in the TEE</text>
+<g class="ran"><circle cx="802" cy="297" r="10"/><path d="M797.5 297.5l3.2 3.4 6-7"/></g>
+<text class="s16" x="819" y="303">registered: v1.0.2, id 1326</text>
+<g class="ran"><circle cx="802" cy="322" r="10"/><path d="M797.5 322.5l3.2 3.4 6-7"/></g>
+<text class="s16" x="819" y="328">maps created, init done</text>
+</g>
+<g class="n f1 f2 f3 f4">
+<g class="pkey gold" transform="translate(824 402) scale(1.55)"><circle cx="-7" cy="0" r="5.5"/><path d="M-1.5 0H13M8 0v5.5M12.5 0v5.5"/></g>
+<text class="safeT" x="856" y="376">The provider key</text>
+<text class="safeS" x="856" y="402">in <tspan class="safeM">kp-keys</tspan>,</text>
+<text class="safeS" x="856" y="423">a contract-only map*</text>
+<text class="safeN" x="856" y="444">No key sealed here yet</text>
+</g>
+<g class="n f3 f4">
+<text class="name" x="792" y="520">On every call</text>
+<text class="mono" x="1080" y="520" text-anchor="end">chat</text>
+<path class="hair" d="M792 534H1080M792 580H1080M792 626H1080M792 672H1080"/>
+<text class="s16" x="792" y="562">Seat revoked? Refuse.</text>
+<text class="mono15" x="1080" y="562" text-anchor="end">kp-revoked</text>
+<text class="s16" x="792" y="608">Over a cap? Refuse.</text>
+<text class="mono15" x="1080" y="608" text-anchor="end">kp-seats</text>
+</g>
+<g class="n f3">
+<text class="s16 strong" x="792" y="654">Read the key, call provider.</text>
+<text class="s16" x="792" y="700">Scrub reply, count usage.</text>
+<text class="mono15" x="1080" y="700" text-anchor="end">kp-seats</text>
+</g>
+<g class="n">
+<text class="say" x="1140" y="78">Terminal 3 runs</text>
+<text class="say" x="1140" y="103">the contract,</text>
+<text class="say" x="1140" y="128">keeps its maps and</text>
+<text class="say" x="1140" y="153">gives each member</text>
+<text class="say" x="1140" y="178">an agent.</text>
+</g>
+<g class="n ft">
+<rect class="trust" x="1152" y="304" width="160" height="192" rx="6"/>
+<text class="name bad" x="1164" y="330">Keypool’s own</text>
+<text class="name bad" x="1164" y="351">tenant account</text>
+<text class="s16" x="1164" y="380">administers this</text>
+<text class="s16" x="1164" y="401">map. It could</text>
+<text class="s16" x="1164" y="422">read or replace</text>
+<text class="s16" x="1164" y="443">the key. Owners</text>
+<text class="s16" x="1164" y="464">must trust it.</text>
+</g>
+<g class="n f3">
+<rect class="node" x="1152" y="548" width="160" height="192" rx="6"/>
+<text class="name" x="1164" y="576">Upstream LLM</text>
+<text class="name" x="1164" y="597">provider</text>
+<text class="s16" x="1164" y="666">One host for each</text>
+<text class="s16" x="1164" y="686">pool, named in</text>
+<text class="s16" x="1164" y="706">the member’s</text>
+<text class="s16" x="1164" y="726">grant.</text>
+</g>
+<g class="e f4 lab">
+<g class="num"><circle cx="229" cy="112" r="11"/><text x="229" y="117.5" text-anchor="middle">4</text></g>
+<text class="lb" x="245" y="118">revoke a seat</text>
+</g>
+<g class="e f2 lab">
+<g class="num"><circle cx="229" cy="147" r="11"/><text x="229" y="152.5" text-anchor="middle">2</text></g>
+<text class="lb" x="245" y="152">make an invite</text>
+</g>
+<g class="e fr lab">
+<g class="ran"><circle cx="258" cy="342" r="10"/><path d="M253.5 342.5l3.2 3.4 6-7"/></g>
+<text class="lb" x="274" y="347">handshake</text>
+<g class="ran"><circle cx="615" cy="342" r="10"/><path d="M610.5 342.5l3.2 3.4 6-7"/></g>
+<text class="lb" x="631" y="347">handshake</text>
+<g class="ran"><circle cx="615" cy="224" r="10"/><path d="M610.5 224.5l3.2 3.4 6-7"/></g>
+<text class="lb" x="631" y="229">seat-export</text>
+</g>
+<g class="e f1 lab">
+<g class="num"><circle cx="258" cy="381" r="11"/><text x="258" y="386.5" text-anchor="middle">1</text></g>
+<text class="lb g" x="274" y="386">seal-key</text>
+<g class="num"><circle cx="615" cy="381" r="11"/><text x="615" y="386.5" text-anchor="middle">1</text></g>
+<text class="lb g" x="631" y="386">seal-key</text>
+</g>
+<g class="e f2 lab">
+<g class="num"><circle cx="252" cy="288" r="11"/><text x="252" y="293.5" text-anchor="middle">2</text></g>
+<text class="lb b" x="268" y="293">seat key,</text>
+<text class="lb b" x="268" y="313">shown once</text>
+<g class="num"><circle cx="326" cy="455" r="11"/><text x="326" y="460.5" text-anchor="middle">2</text></g>
+<g class="num"><circle cx="615" cy="455" r="11"/><text x="615" y="460.5" text-anchor="middle">2</text></g>
+<text class="lb" x="631" y="460">claim-seat</text>
+<g class="num"><circle cx="615" cy="111" r="11"/><text x="615" y="116.5" text-anchor="middle">2</text></g>
+<text class="lb" x="631" y="116">createAgent</text>
+<g class="num"><circle cx="615" cy="265" r="11"/><text x="615" y="270.5" text-anchor="middle">2</text></g>
+<text class="lb" x="631" y="270">bind-seat</text>
+</g>
+<g class="e f4 lab">
+<g class="num"><circle cx="615" cy="147" r="11"/><text x="615" y="152.5" text-anchor="middle">4</text></g>
+<text class="lb" x="631" y="152">deleteAgent</text>
+<g class="num"><circle cx="615" cy="302" r="11"/><text x="615" y="307.5" text-anchor="middle">4</text></g>
+<text class="lb" x="631" y="307">revoke-seat</text>
+</g>
+<g class="e f3 lab">
+<g class="num"><circle cx="229" cy="631" r="11"/><text x="229" y="636.5" text-anchor="middle">3</text></g>
+<text class="lb b" x="245" y="636">send seat key</text>
+<g class="num"><circle cx="615" cy="631" r="11"/><text x="615" y="636.5" text-anchor="middle">3</text></g>
+<text class="lb b" x="631" y="636">invoke chat</text>
+<g class="num"><circle cx="1134" cy="628" r="11"/><text x="1134" y="633.5" text-anchor="middle">3</text></g>
+<g class="pkey" transform="translate(1186 628) scale(1.15)"><circle cx="-7" cy="0" r="5.5"/><path d="M-1.5 0H13M8 0v5.5M12.5 0v5.5"/></g>
+<text class="lb g" x="1206" y="633">as Bearer</text>
+</g>
+</svg>
+  <ul class="legend" aria-label="Legend">
+    <li><svg viewBox="0 0 64 24" aria-hidden="true"><path class="l ink" d="M2 12H40"/><g class="ran"><circle cx="52" cy="12" r="10"/><path d="M47.500 12.500l3.200 3.400 6-7"/></g></svg>Solid line or tick: has run on testnet</li>
+    <li><svg viewBox="0 0 64 24" aria-hidden="true"><path class="l prov d" d="M0 12H34"/><g class="pkey" transform="translate(50 12)"><circle cx="-6" cy="0" r="5"/><path d="M-1 0H11M7 0v5M11 0v5"/></g></svg>Provider key: the team’s real LLM key</li>
+    <li><svg viewBox="0 0 64 24" aria-hidden="true"><path class="casing" d="M0 12H64"/><path class="l ink" d="M0 12H64"/></svg>Inside an encrypted Terminal 3 session</li>
+    <li><svg viewBox="0 0 64 24" aria-hidden="true"><path class="l ink d" d="M0 12H40"/><g class="num"><circle cx="52" cy="12" r="10"/></g></svg>Dashed line, numbered: not run on testnet yet</li>
+    <li><svg viewBox="0 0 64 24" aria-hidden="true"><path class="l seat d" d="M0 12H40"/><g class="fob"><ellipse cx="53" cy="12" rx="7.500" ry="11"/><circle cx="53" cy="6" r="2"/></g></svg>Seat key: one member’s own, capped key</li>
+    <li><svg viewBox="0 0 64 24" aria-hidden="true"><path class="l risk" d="M2 12H62"/></svg>Trusted access from outside the contract</li>
+  </ul>
+
+  <div class="routes">
+    <section class="route" style="--c:#1E5B47">
+      <h2>The provider key’s route</h2>
+      <p>The team’s real LLM key. Dashed means not run on testnet yet.</p>
+      <ol class="rail">
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="pkey" transform="translate(13 15)"><circle cx="-6" cy="0" r="5"/><path d="M-1 0H13M8 0v5M13 0v5"/></g></svg><div class="stop"><small>Owner</small><b>Browser</b><p>Signs in with an email code and pastes the key once.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="pkey" transform="translate(13 15)"><circle cx="-6" cy="0" r="5"/><path d="M-1 0H13M8 0v5M13 0v5"/></g></svg><div class="stop kp"><small>Keypool on Vercel</small><b>Relay</b><p>Carries ciphertext between the browser and Terminal 3. A testnet handshake has run through it.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="pkey" transform="translate(13 15)"><circle cx="-6" cy="0" r="5"/><path d="M-1 0H13M8 0v5M13 0v5"/></g></svg><div class="stop vault"><small>Terminal 3 testnet, Keypool contract</small><b>The provider key</b><p>Kept in <code>kp-keys</code>, a contract-only map.* No contract function returns it. No key has been sealed on testnet yet.</p></div>
+          <div class="stop risk"><b>* Keypool’s own tenant account</b><p>It administers this map. It could read or replace the key. Owners must trust it.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="pkey" transform="translate(13 15)"><circle cx="-6" cy="0" r="5"/><path d="M-1 0H13M8 0v5M13 0v5"/></g></svg><div class="stop"><small>Outside</small><b>Upstream LLM provider</b><p>Receives the key with each call. One host per pool; the member’s grant names it.</p></div></li>
+      </ol>
+    </section>
+    <section class="route" style="--c:#A77B2C">
+      <h2>The seat key’s route</h2>
+      <p>One member’s own, capped key. Not run on testnet yet.</p>
+      <ol class="rail">
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="fob"><ellipse cx="14.500" cy="14.500" rx="8.500" ry="13"/><circle cx="14.500" cy="7.500" r="2.300"/></g></svg><div class="stop t3"><small>Terminal 3 testnet</small><b>Agents</b><p><code>createAgent</code> makes an agent for the member, with its own seat key.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="fob"><ellipse cx="14.500" cy="14.500" rx="8.500" ry="13"/><circle cx="14.500" cy="7.500" r="2.300"/></g></svg><div class="stop kp"><small>Keypool on Vercel</small><b>API</b><p>Returns the seat key to the member once.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="fob"><ellipse cx="14.500" cy="14.500" rx="8.500" ry="13"/><circle cx="14.500" cy="7.500" r="2.300"/></g></svg><div class="stop"><small>Member</small><b>API client</b><p>Sends the seat key as the Bearer on each call. Never gets the provider key.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="fob"><ellipse cx="14.500" cy="14.500" rx="8.500" ry="13"/><circle cx="14.500" cy="7.500" r="2.300"/></g></svg><div class="stop kp"><small>Keypool on Vercel</small><b>Proxy</b><p>Sees the seat key. Keeps only a hash of it, in memory.</p></div></li>
+        <li><svg class="tok" viewBox="0 0 29 29" aria-hidden="true"><g class="fob"><ellipse cx="14.500" cy="14.500" rx="8.500" ry="13"/><circle cx="14.500" cy="7.500" r="2.300"/></g></svg><div class="stop t3"><small>Terminal 3 testnet</small><b>Keypool contract</b><p>Refuses a revoked seat or one over its caps. The seat key stops here.</p></div></li>
+      </ol>
+    </section>
+  </div>
+
+  <div class="ledger">
+    <h2>Who can touch the provider key, by design</h2>
+    <ul>
+      <li><b>Owner</b><i>Pastes it once</i>In their own browser.</li>
+      <li><b>Members</b><i>Never get it</i>They hold a seat key.</li>
+      <li><b>Keypool’s relay</b><i>Carries ciphertext</i>And no API route accepts the key.</li>
+      <li class="warn"><b>Keypool’s tenant account</b><i>Could read it</i>Or replace it: it administers the map.</li>
+      <li><b>Terminal 3</b><i>Runs the enclave</i>The contract opens the key inside it.</li>
+      <li><b>LLM provider</b><i>Receives it</i>With every call the contract makes.</li>
+    </ul>
+  </div>
+  <figcaption class="foot">* The map’s access list names only the contract, but Keypool’s tenant account administers that list. Dashed parts have not run on testnet; their contract and API logic is tested offline against fakes. The usage report fails for our tenant with <code>not_org_admin</code>.</figcaption>
+</figure>
+</div>
+
+<section class="band" id="flows"><div class="wrap">
+  <h2>The four flows, in words</h2>
+  <p class="lede">None of these has run on testnet yet.</p>
+  <div class="steps">
+    <section><h3><span>1</span>Seal the key</h3><ol>
+      <li>The owner signs in with an email code. This opens an encrypted session from the browser to Terminal 3.</li>
+      <li>The browser calls <code>create-pool</code> with the provider’s host and the caps.</li>
+      <li>The browser calls <code>seal-key</code>. Keypool’s relay carries it as ciphertext.</li>
+      <li>The contract checks that the caller owns the pool, stores the key in <code>kp-keys</code> and returns a fingerprint, not the key.</li></ol></section>
+    <section><h3><span>2</span>Join</h3><ol>
+      <li>The owner shares an invite link. The contract stores only a hash of its code.</li>
+      <li>The member signs in with an email code and calls <code>claim-seat</code>.</li>
+      <li>Keypool’s API calls <code>createAgent</code> for a new agent with test credits, then binds it to the member’s seat.</li>
+      <li>The API returns the seat key once.</li>
+      <li>The member’s browser signs a grant for the agent. It names the pool’s one upstream host.</li></ol></section>
+    <section><h3><span>3</span>Call</h3><ol>
+      <li>The member’s client sends a request to <code>/p/&lt;pool&gt;/v1</code> with the seat key as the Bearer.</li>
+      <li>The proxy asks Terminal 3 whose key it is, then uses it to invoke <code>chat</code>.</li>
+      <li>The contract refuses a revoked seat or one over its caps.</li>
+      <li>The contract reads the provider key and calls the pool’s upstream host.</li>
+      <li>It removes the key from the reply if it appears there, counts the usage and returns the reply.</li></ol></section>
+    <section><h3><span>4</span>Revoke</h3><ol>
+      <li>The owner checks a seat out. The API confirms that the seat is in the owner’s pool.</li>
+      <li>The contract writes a marker in <code>kp-revoked</code>. From then on it refuses that seat.</li>
+      <li>The API calls <code>deleteAgent</code>. If that fails, the marker still blocks the seat and the owner can repeat the step.</li>
+      <li>The provider key does not change, so nobody else needs a new seat key.</li></ol></section>
+  </div>
+</div></section>
+
+<section class="band state"><div class="wrap">
+  <h2>What has run, and what has not</h2>
+  <p class="lede">Everything here is testnet, with test credits.</p>
+  <div class="cols">
+    <div><h3>Has run on testnet</h3><ul>
+      <li>Contract registered as v1.0.2, id 1326. Maps created and <code>init</code> done. <a href="https://github.com/edycutjong/keypool/blob/main/evidence/spike-deploy.json">Deploy record</a></li>
+      <li>Keypool’s admin session. <a href="https://github.com/edycutjong/keypool/blob/main/evidence/spike-admin.json">Admin record</a></li>
+      <li><code>seat-export</code>: the API reads the contract’s seat list, which is empty. <a href="/api/report">Live report</a></li>
+      <li>Handshakes <a href="https://github.com/edycutjong/keypool/blob/main/evidence/spike-handshake.json">from Node</a>, <a href="https://github.com/edycutjong/keypool/blob/main/evidence/relay-handshake.json">through the relay</a> and <a href="https://github.com/edycutjong/keypool/blob/main/docs/sign-in.png">from a browser</a>.</li></ul></div>
+    <div><h3>Has not run</h3><ul>
+      <li>Email-code sign-in, seal, join, call and revoke. The contract and API logic are tested offline against fakes; the real Terminal 3 SDK calls behind them are not covered.</li>
+      <li>The signed usage report. <code>getOrgUsageReport</code> fails for our tenant with <code>not_org_admin</code>.</li>
+      <li>There are no members.</li></ul></div>
+    <div><h3>Still open</h3><ul>
+      <li>What limits the contract’s outbound calls. The grant names one upstream host, but we have not confirmed whether Terminal 3 applies the grant, a per-contract allow-list, or both.</li>
+      <li>Reading the maps from outside the contract. We have not tested it.</li>
+      <li>Caps under parallel calls. Usage is settled after each reply, so caps are soft.</li></ul></div>
+  </div>
+</div></section>
+</main>
+
+<footer class="end"><div class="wrap"><span>Keypool, on Terminal 3 <strong>testnet</strong>. MIT.</span><nav aria-label="Footer"><a href="/">Home</a><a href="/judge">For judges</a><a href="https://github.com/edycutjong/keypool">GitHub</a></nav></div></footer>
+<script>
+(function(){
+  var map=document.getElementById("map"),note=document.getElementById("flow-note"),b=[].slice.call(document.querySelectorAll(".flows button"));
+  var say={"":"Pick a flow to follow it on the map.",
+    "1":"The owner’s browser seals the provider key into the contract. The relay carries ciphertext.",
+    "2":"A member claims a seat, gets their own agent, and is shown a seat key once.",
+    "3":"The seat key stops at the contract. The contract calls the provider with the provider key.",
+    "4":"The contract marks the seat revoked, then the API deletes the agent. The provider key stays the same."};
+  function pick(f){ if(f) map.setAttribute("data-flow",f); else map.removeAttribute("data-flow");
+    b.forEach(function(x){ x.setAttribute("aria-pressed", String(x.dataset.f===f)); }); note.textContent=say[f]; }
+  b.forEach(function(x){ x.addEventListener("click",function(){ pick(x.getAttribute("aria-pressed")==="true"?"":x.dataset.f); }); });
+})();
+</script>
+</body>
+</html>
