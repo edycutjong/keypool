@@ -40,7 +40,7 @@ export default function Traction() {
                 <td className="mono">{s.report_sha256.slice(0, 16)}…</td>
                 <td>{s.signature_check?.payload_hash_ok === undefined ? "n/a" : s.signature_check.payload_hash_ok ? "yes" : "NO"}</td>
                 <td>{s.signature_check?.sig_ok == null ? "not checked" : s.signature_check.sig_ok ? "yes" : "NO"}</td>
-                <td><a href={`${REPO}/blob/main/evidence/usage/${s.file}`}>{s.file}</a></td>
+                <td><a href={`${REPO}/blob/main/evidence/usage/${encodeURIComponent(s.file)}`}>{s.file}</a></td>
               </tr>
             ))}
             {!snaps.length && <tr><td colSpan={5} className="muted">No reports yet.</td></tr>}
