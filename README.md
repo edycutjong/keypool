@@ -148,6 +148,9 @@ CodeQL scans the TypeScript on every push. How to contribute: [CONTRIBUTING.md](
 
 - Demo video (2:50): https://youtu.be/qk-81MxXc9A
 - Live app: https://keypool.edycu.dev
+- Write-up on dev.to: [My API was down for four days and the status page said it was fine](https://dev.to/edycutjong/my-api-was-down-for-four-days-and-the-status-page-said-it-was-fine-32pp)
+- Launch post on X: https://x.com/edycutjong/status/2136097198727381069
+- DoraHacks page: https://dorahacks.io/build/56317
 - Traction dashboard: https://keypool.edycu.dev/traction
 - Reproduce steps: [DEMO.md](DEMO.md)
 - Notes for the T3 team: [docs/DX-REPORT.md](docs/DX-REPORT.md)
