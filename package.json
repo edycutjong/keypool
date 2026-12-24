@@ -18,9 +18,12 @@
     "usage-snapshot": "tsx scripts/usage-snapshot.ts",
     "refill": "tsx scripts/refill.ts",
     "web:dev": "npm run dev -w web",
-    "web:build": "npm run build -w web"
+    "web:build": "npm run build -w web",
+    "e2e": "playwright test",
+    "lighthouse": "npx --yes @lhci/cli@0.15.1 autorun"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "puppeteer-core": "^25.17.0",
     "tsx": "^4.19.0"
   },

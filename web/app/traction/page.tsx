@@ -49,7 +49,7 @@ export default function Traction() {
       </div>
       <h2>How to verify</h2>
       <ol>
-        <li>Open a dated file in <code>evidence/usage/</code> (the repo is private until submission; judges get access with the submission).</li>
+        <li>Open a dated file in <code>evidence/usage/</code> in the public repo.</li>
         <li>Hash the decoded <code>report</code> bytes: it must equal <code>report_sha256</code>. The signature is Terminal 3&apos;s, exactly as returned.</li>
         <li>This check proves the bytes were not edited after T3 signed them. It does not check that the signing node belongs to the T3 node set.</li>
       </ol>

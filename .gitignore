@@ -10,3 +10,6 @@ target/
 logs/
 *.log
 .vercel/
+test-results/
+playwright-report/
+.lighthouseci/

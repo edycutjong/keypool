@@ -15,7 +15,7 @@ export default function Judge() {
         <li><Link href="/traction">/traction</Link>: external members and signed usage reports.</li>
         <li>Latest evidence file: {last ? <code>evidence/usage/{last.file}</code> : "none yet"}.</li>
         <li>Contract: {cfg.configured && "contract" in cfg && cfg.contract ? <code>{cfg.contract.id} · version {cfg.contract.version}</code> : "not deployed on this host yet"}.</li>
-        <li>Repo: <a href="https://github.com/edycutjong/keypool">github.com/edycutjong/keypool</a> (private until submission).</li>
+        <li>Repo: <a href="https://github.com/edycutjong/keypool">github.com/edycutjong/keypool</a>.</li>
         <li><a href="/api/config">/api/config</a>: whether this deployment is live.</li>
       </ul>
       <p className="muted">Network: {cfg.network}. Nothing here is mainnet.</p>

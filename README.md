@@ -6,7 +6,7 @@
 
 [Live app (T3 testnet)](https://keypool.edycu.dev) · [Traction dashboard](https://keypool.edycu.dev/traction) · [Judge page](https://keypool.edycu.dev/judge) · [DEMO.md](DEMO.md) · [Friction log](docs/DX-REPORT.md)
 
-![T3 testnet](https://img.shields.io/badge/Terminal%203-testnet-blue) ![Rust WASM contract](https://img.shields.io/badge/contract-Rust%20%E2%86%92%20WASM-orange) ![Next.js](https://img.shields.io/badge/web-Next.js-black) ![License MIT](https://img.shields.io/badge/license-MIT-green) ![tests 134](https://img.shields.io/badge/tests-134%20passing-brightgreen)
+[![CI/CD](https://github.com/edycutjong/keypool/actions/workflows/ci.yml/badge.svg)](https://github.com/edycutjong/keypool/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/edycutjong/keypool)](https://github.com/edycutjong/keypool/releases) ![T3 testnet](https://img.shields.io/badge/Terminal%203-testnet-blue) ![Rust WASM contract](https://img.shields.io/badge/contract-Rust%20%E2%86%92%20WASM-orange) ![Next.js](https://img.shields.io/badge/web-Next.js-black) ![License MIT](https://img.shields.io/badge/license-MIT-green) ![tests 134](https://img.shields.io/badge/tests-134%20passing-brightgreen)
 
 </div>
 
@@ -70,7 +70,18 @@ trusted; reads of the contract's maps from outside the contract have not been te
 
 ## 🧪 Tests and CI
 
-134 tests: contract 66 (native, in-memory host), T3 layer 12, server 49, web 7. CI (`.github/workflows/ci.yml`) runs typecheck and all four suites, builds the WASM component, and runs gitleaks on every push to `main` and every pull request; Dependabot watches npm, cargo and Actions. Key-handling policy: [SECURITY.md](SECURITY.md).
+134 unit tests: contract 66 (native, in-memory host), T3 layer 12, server 49, web 7. Another 12 browser checks run at desktop and phone size against a build with no credentials, so they cover pages and refusals, not the live T3 flow. Key-handling policy: [SECURITY.md](SECURITY.md).
+
+Every push to `main` runs six stages ([`ci.yml`](.github/workflows/ci.yml)):
+
+1. **Quality:** typecheck and all four unit suites.
+2. **Security:** gitleaks over the full history, plus `npm audit` (advisory; it reports open findings and does not block).
+3. **Build:** the web app and the WASM contract.
+4. **Browser tests:** Playwright.
+5. **Lighthouse:** accessibility under 90 fails; the other scores only warn.
+6. **Deployment check:** waits for Vercel to deploy the commit, then checks the live site.
+
+When all six pass, [`release.yml`](.github/workflows/release.yml) publishes a semantic version from the commit messages: `feat:` is a minor version, `fix:` or `perf:` a patch, and `!` or `BREAKING CHANGE:` a major. These versions cover the repo; the T3 contract has its own (v1.0.2). Dependabot watches npm and Actions.
 
 ## 🚀 Run it
 

@@ -1,0 +1,49 @@
+name: Release
+
+# Semantic versioning from commit messages, after CI/CD passes on main:
+#   feat: minor · fix: / perf: patch · feat!: or a "BREAKING CHANGE:" footer: major · anything else: no release.
+on:
+  workflow_run:
+    workflows: ["CI/CD"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ !github.event.repository.private && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - name: Work out the next version and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          LAST=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          LOG=$(git log --format=%B ${LAST:+"$LAST..HEAD"})
+          BUMP=none
+          if grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING CHANGE:' <<< "$LOG"; then BUMP=major
+          elif grep -qE '^feat(\([^)]*\))?:' <<< "$LOG"; then BUMP=minor
+          elif grep -qE '^(fix|perf)(\([^)]*\))?:' <<< "$LOG"; then BUMP=patch
+          fi
+          if [ "$BUMP" = none ]; then echo "Nothing to release since ${LAST:-the start}."; exit 0; fi
+          CUR=${LAST#v}
+          IFS=. read -r MA MI PA <<< "${CUR:-0.0.0}"
+          case "$BUMP" in
+            major) MA=$((MA+1)); MI=0; PA=0 ;;
+            minor) MI=$((MI+1)); PA=0 ;;
+            patch) PA=$((PA+1)) ;;
+          esac
+          NEXT="v$MA.$MI.$PA"
+          echo "$BUMP: ${LAST:-none} -> $NEXT" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh release create "$NEXT" --target "$(git rev-parse HEAD)" --title "$NEXT" --generate-notes
