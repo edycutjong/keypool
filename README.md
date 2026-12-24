@@ -7,6 +7,7 @@
   <br/>
 
   [![Live app](https://img.shields.io/badge/🚀_Live-App-06b6d4?style=for-the-badge)](https://keypool.edycu.dev)
+  [![Architecture](https://img.shields.io/badge/🗺️_Interactive-Architecture-1f5c48?style=for-the-badge)](https://keypool.edycu.dev/architecture.html)
   [![Demo video](https://img.shields.io/badge/🎬_Demo-Video-ef4444?style=for-the-badge)](https://youtu.be/qk-81MxXc9A)
   [![For judges](https://img.shields.io/badge/🧭_For-Judges-f59e0b?style=for-the-badge)](https://keypool.edycu.dev/judge)
   [![Terminal 3 Build+Scale grant](https://img.shields.io/badge/DoraHacks-T3_Build%2BScale-8b5cf6?style=for-the-badge)](https://dorahacks.io/hackathon/t3-build-scale-grant/detail)
