@@ -24,8 +24,8 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
-    "puppeteer-core": "^25.17.0",
-    "tsx": "^4.19.0"
+    "puppeteer-core": "^25.19.0",
+    "tsx": "^4.23.16"
   },
   "repository": {
     "type": "git",
